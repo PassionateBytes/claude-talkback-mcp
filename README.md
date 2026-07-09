@@ -137,9 +137,32 @@ claude mcp add talkback --scope user \
 ```
 
 Install [VoiceBox](https://voicebox.sh), create a voice profile in the app, and keep the app
-running — talkback auto-picks a profile per repo just like the other engines. If the API isn't
-on this machine's `localhost:17493` (e.g. talkback runs in WSL but VoiceBox runs on Windows
-without mirrored networking), add `--env TALKBACK_VOICEBOX_URL="http://<windows-host-ip>:17493"`.
+running — talkback auto-picks a profile per repo just like the other engines. Confirm a test
+generation works **inside the VoiceBox app** before wiring it up here.
+
+> **Known VoiceBox issue:** the **TADA (HumeAI)** engine currently fails for everyone with
+> *"HumeAI/tada-codec does not appear to have a file named pytorch_model.bin…"*
+> ([voicebox#734](https://github.com/jamiepine/voicebox/issues/734)). Build your profile on a
+> different engine — **Kokoro** is small and reliable; Qwen3-TTS and Chatterbox also work.
+
+**WSL users — read this.** VoiceBox runs on the Windows side and binds its API to
+`127.0.0.1:17493`, which WSL's default **NAT** networking cannot reach — talkback will fall back
+to the local voice and `check_setup` will report the app unreachable. Two fixes:
+
+- **Mirrored networking (recommended, Windows 11 22H2+):** add `networkingMode=mirrored` under
+  the `[wsl2]` section of `C:\Users\<you>\.wslconfig`, then run `wsl --shutdown` from Windows and
+  reopen your terminals (this restarts every WSL session). After that, `localhost:17493` works
+  from WSL with no extra talkback config.
+- **Port proxy (no WSL restart):** in an **admin** PowerShell, forward the WSL gateway address to
+  loopback and allow it through the firewall, then point talkback at the gateway IP (find it with
+  `ip route show default` in WSL):
+
+  ```powershell
+  netsh interface portproxy add v4tov4 listenaddress=<gateway-ip> listenport=17493 connectaddress=127.0.0.1 connectport=17493
+  netsh advfirewall firewall add rule name="VoiceBox WSL" dir=in action=allow protocol=TCP localport=17493
+  ```
+
+  and register with `--env TALKBACK_VOICEBOX_URL="http://<gateway-ip>:17493"`.
 
 > **Not installed globally?** Replace `claude-talkback-mcp` with either
 > `npx -y github:jarvann/claude-talkback-mcp` (no install), or — from a source checkout —
