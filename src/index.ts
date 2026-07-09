@@ -18,6 +18,7 @@ import {
   missingDependencyWarning,
   backendInfo,
   duckingStatus,
+  voiceboxHealth,
 } from "./tts.js";
 
 const INSTRUCTIONS = `This server gives you a VOICE. The \`speak\` tool reads short text aloud through the user's speakers. Treat it like talking to a peer sitting next to you.
@@ -29,7 +30,7 @@ HOW TO USE IT:
 4. Keep turns short so the user can interrupt between them. If the user talks while you're narrating, pass interrupt:true on your next \`speak\` so the current line is cut off and you respond to them.
 5. Tone: warm, direct, first person, contractions. A collaborator, not a narrator. No preamble, no filler.
 
-Voices: each repo auto-picks its own voice on first load and remembers it, so different projects sound like different teammates. If the user asks who's talking, use \`voice_status\` to report the current voice and whether it's male/female. To change it, use \`set_voice\` — it takes a name ("brian"), a gender ("female"/"male", picks one of that gender), or "random", and saves the choice for this repo. \`list_voices\` shows the options; \`list_repo_voices\` shows which voice every repo has been assigned; \`set_engine\` toggles "sapi" (the OS's built-in free voice — SAPI on Windows, say on macOS, espeak on Linux) vs "elevenlabs" (natural, needs the user's API key). If the user says they can't hear anything, call \`check_setup\` — it reports whether a required audio tool is missing and exactly how to install it.`;
+Voices: each repo auto-picks its own voice on first load and remembers it, so different projects sound like different teammates. If the user asks who's talking, use \`voice_status\` to report the current voice and whether it's male/female. To change it, use \`set_voice\` — it takes a name ("brian"), a gender ("female"/"male", picks one of that gender), or "random", and saves the choice for this repo. \`list_voices\` shows the options; \`list_repo_voices\` shows which voice every repo has been assigned; \`set_engine\` switches between "sapi" (the OS's built-in free voice — SAPI on Windows, say on macOS, espeak on Linux), "elevenlabs" (natural cloud voice, needs the user's API key), and "voicebox" (natural local voice, free and unlimited — needs the open-source VoiceBox app running; its voice profiles are the voices). If the user says they can't hear anything, call \`check_setup\` — it reports whether a required audio tool is missing and exactly how to install it.`;
 
 const server = new McpServer(
   { name: "claude-talkback", version: "0.4.0" },
@@ -198,6 +199,10 @@ server.registerTool(
         `ElevenLabs key: ${process.env.ELEVENLABS_API_KEY ? "set ✅" : "MISSING ❌ — set ELEVENLABS_API_KEY"}`,
       );
     }
+    if (getEngine() === "voicebox") {
+      const health = await voiceboxHealth();
+      lines.push(`VoiceBox app:  ${health.ok ? "reachable ✅" : "MISSING ❌"} — ${health.detail}`);
+    }
     if (!s.found && s.install) lines.push("", `To fix: ${s.install}`);
     return { content: [{ type: "text", text: lines.join("\n") }] };
   },
@@ -208,13 +213,20 @@ server.registerTool(
   {
     title: "Switch speech engine",
     description:
-      "Toggle the speech engine. 'sapi' = your OS's built-in, free, offline voice (Windows SAPI, macOS 'say', or Linux espeak). 'elevenlabs' = natural cloud voice (needs the user's ELEVENLABS_API_KEY in the server env).",
+      "Switch the speech engine. 'sapi' = your OS's built-in, free, offline voice (Windows SAPI, macOS 'say', or Linux espeak). 'elevenlabs' = natural cloud voice (needs the user's ELEVENLABS_API_KEY in the server env). 'voicebox' = natural LOCAL voice, free and unlimited (needs the open-source VoiceBox app running — its voice profiles are the voices).",
     inputSchema: {
-      engine: z.enum(["sapi", "elevenlabs"]).describe("Which engine to use."),
+      engine: z.enum(["sapi", "elevenlabs", "voicebox"]).describe("Which engine to use."),
     },
   },
   async ({ engine }) => {
     setEngine(engine);
+    if (engine === "voicebox") {
+      const health = await voiceboxHealth();
+      const status = health.ok ? "" : `\n⚠️ ${health.detail}`;
+      return {
+        content: [{ type: "text", text: `🔀 Engine set to "voicebox". ${backendInfo()}${status}` }],
+      };
+    }
     return { content: [{ type: "text", text: `🔀 Engine set to "${engine}". ${backendInfo()}` }] };
   },
 );

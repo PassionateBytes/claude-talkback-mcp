@@ -7,10 +7,13 @@ Gives Claude Code a **voice**. It speaks short, conversational, peer-style summa
 it's doing out your speakers — while the full detail still scrolls in the terminal as usual.
 Dual output: the screen has the transcript, the voice has the gist.
 
-- **Two engines, toggle live:**
+- **Three engines, switch live:**
   - `sapi` — your OS's built-in voice, free and offline with zero setup: Windows SAPI, macOS
     `say`, or Linux `espeak`. (macOS `say` sounds surprisingly good — no API key needed.)
   - `elevenlabs` — natural cloud voice. Bring your own API key.
+  - `voicebox` — natural **local** voice, free and unlimited: plugs into the open-source
+    [VoiceBox](https://github.com/jamiepine/voicebox) app (Qwen3-TTS, Kokoro, Chatterbox, voice
+    cloning) running on your machine. No API key, no quota — just have the app open.
 - **A free built-in voice on every OS** — no API key required anywhere:
   - **Windows / WSL** — Windows SAPI. From WSL it reaches the Windows audio stack via
     `powershell.exe` (SAPI speaks directly; ElevenLabs MP3 plays through Windows MediaPlayer),
@@ -21,8 +24,8 @@ Dual output: the screen has the transcript, the voice has the gist.
 - **Pick any voice** — `list_voices` / `set_voice`, an env default, or a per-line override.
 - **Non-blocking & interruptible** — speaking never stalls Claude; a new line can cut off the
   current one (barge-in) so it pivots to you mid-sentence.
-- **Graceful fallback** — if an ElevenLabs call fails (quota, tier-locked voice, network), it
-  automatically falls back to SAPI so you're never left in silence.
+- **Graceful fallback** — if an ElevenLabs call fails (quota, tier-locked voice, network) or the
+  VoiceBox app isn't running, it automatically falls back to SAPI so you're never left in silence.
 - **Agents take turns** — multiple Claude Code windows each run their own talkback process, so
   they coordinate through a shared lockfile and never talk over each other: one voice plays at a
   time, machine-wide. Combined with per-repo voices, you always know which agent is speaking.
@@ -49,7 +52,7 @@ Hear the difference — click to listen/download (GitHub doesn't autoplay audio 
 | `stop_speaking` | Immediately silence and clear the queue. |
 | `list_voices` | List every voice available for the **active engine** (★ = active). |
 | `set_voice` | Set + remember the voice for this repo. Takes a name/id, a partial (`"jessica"`), a **gender** (`"female"`/`"male"` → random of that gender), or `"random"`. |
-| `set_engine` | Toggle between `sapi` and `elevenlabs` at runtime. |
+| `set_engine` | Switch between `sapi`, `elevenlabs`, and `voicebox` at runtime. |
 | `voice_status` | Report the active engine + current voice, including whether it's male or female. |
 | `list_repo_voices` | Show the central registry — which voice each repo/project has been assigned. |
 | `check_setup` | Report platform, engine, whether the required audio tool + key are installed (with fixes), and whether media ducking is active. |
@@ -69,6 +72,10 @@ system audio tools — and Windows/WSL already ship them:
 - **Linux** (experimental): `sudo apt install espeak` for the free local voice, and
   `sudo apt install ffmpeg` for ElevenLabs playback. Ducking is unavailable.
 - **ElevenLabs engine** (optional): an API key in `ELEVENLABS_API_KEY` + network access.
+- **VoiceBox engine** (optional): the free [VoiceBox](https://github.com/jamiepine/voicebox)
+  desktop app installed and running (it hosts a local API on port `17493`), with at least one
+  voice profile created in the app. On macOS/Linux, MP3/WAV playback uses the same `ffplay` as
+  ElevenLabs; on Windows/WSL nothing extra is needed.
 
 If speech doesn't play, ask Claude to run **`check_setup`** — the server reports the exact tool
 that's missing and how to install it, and every `speak` result warns you when a backend is absent.
@@ -121,6 +128,19 @@ claude mcp add talkback --scope user \
   -- claude-talkback-mcp
 ```
 
+**With VoiceBox (natural voice, free & local):**
+
+```bash
+claude mcp add talkback --scope user \
+  --env TALKBACK_ENGINE="voicebox" \
+  -- claude-talkback-mcp
+```
+
+Install [VoiceBox](https://voicebox.sh), create a voice profile in the app, and keep the app
+running — talkback auto-picks a profile per repo just like the other engines. If the API isn't
+on this machine's `localhost:17493` (e.g. talkback runs in WSL but VoiceBox runs on Windows
+without mirrored networking), add `--env TALKBACK_VOICEBOX_URL="http://<windows-host-ip>:17493"`.
+
 > **Not installed globally?** Replace `claude-talkback-mcp` with either
 > `npx -y github:jarvann/claude-talkback-mcp` (no install), or — from a source checkout —
 > `node /path/to/claude-talkback-mcp/dist/index.js`.
@@ -159,6 +179,13 @@ claude mcp add talkback --scope user \
 | `ELEVENLABS_SPEED` | `0.9` | Pacing, `0.7`–`1.2`. `<1` = slower/less rushed. |
 | `ELEVENLABS_STABILITY` | `0.5` | `0`–`1`. Higher = more consistent delivery. |
 | `ELEVENLABS_SIMILARITY` | `0.75` | `0`–`1`. Similarity boost. |
+
+**VoiceBox**
+
+| Var | Default | Meaning |
+|-----|---------|---------|
+| `TALKBACK_VOICEBOX_URL` | `http://127.0.0.1:17493` | Where the VoiceBox app's local API lives. Point it at the Windows host IP when talkback runs in WSL without mirrored networking. |
+| `TALKBACK_VOICEBOX_PROFILE` | auto-picked per repo | Pin a specific voice-profile id. An explicit pin always wins and is never overwritten. |
 
 ### A note on free-tier ElevenLabs
 
