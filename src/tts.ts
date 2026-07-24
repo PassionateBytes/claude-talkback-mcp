@@ -86,8 +86,11 @@ const VOICEBOX_POLL_MS = envInt("TALKBACK_VOICEBOX_POLL_MS", 400, 100, 5000);
 const VOICEBOX_TIMEOUT_MS = envInt("TALKBACK_VOICEBOX_TIMEOUT_MS", 180_000, 5_000, 900_000);
 
 // Mutable runtime state.
-let engine: Engine =
-  (process.env.TALKBACK_ENGINE as Engine) || (hasElevenKey() ? "elevenlabs" : "sapi");
+// The OS's built-in voice is always the default: it's free, offline, and works
+// everywhere with no setup. ElevenLabs and VoiceBox are opt-in via
+// TALKBACK_ENGINE -- a present API key is NOT enough on its own, so nobody
+// starts spending credits (or waiting on local inference) without asking for it.
+let engine: Engine = (process.env.TALKBACK_ENGINE as Engine) || "sapi";
 let sapiVoice: string | null = process.env.TALKBACK_VOICE?.trim() || null;
 let elevenVoiceId: string = ELEVEN_ENV_VOICE ?? ELEVEN_FALLBACK_VOICE;
 let voiceboxProfileId: string | null = VOICEBOX_ENV_PROFILE;

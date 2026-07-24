@@ -71,7 +71,8 @@ system audio tools — and Windows/WSL already ship them:
   Ducking is unavailable (no per-app audio API).
 - **Linux** (experimental): `sudo apt install espeak` for the free local voice, and
   `sudo apt install ffmpeg` for ElevenLabs playback. Ducking is unavailable.
-- **ElevenLabs engine** (optional): an API key in `ELEVENLABS_API_KEY` + network access.
+- **ElevenLabs engine** (optional): an API key in `ELEVENLABS_API_KEY` + network access, and
+  `TALKBACK_ENGINE=elevenlabs` to select it — the key alone won't switch engines.
 - **VoiceBox engine** (optional): the free [VoiceBox](https://github.com/jamiepine/voicebox)
   desktop app installed and running (it hosts a local API on port `17493`), with at least one
   voice profile created in the app. On macOS/Linux, MP3/WAV playback uses the same `ffplay` as
@@ -177,7 +178,7 @@ to the local voice and `check_setup` will report the app unreachable. Two fixes:
 
 | Var | Default | Meaning |
 |-----|---------|---------|
-| `TALKBACK_ENGINE` | `elevenlabs` if a key is set, else `sapi` | Which engine to start on. |
+| `TALKBACK_ENGINE` | `sapi` | Which engine to start on: `sapi`, `elevenlabs`, or `voicebox`. The built-in voice is always the default — the other two are opt-in, and setting an API key alone does **not** switch engines. |
 | `TALKBACK_MAX_CHARS` | `600` | Hard cap on spoken length — safety net so nothing long is read aloud. |
 | `TALKBACK_NO_AUDIO_LOCK` | (off) | Set to `1` to disable cross-agent coordination and let windows play audio at the same time. |
 | `TALKBACK_STATE_DIR` | `~/.claude-talkback` | Where per-repo voice choices, the audio lock, and ducking journals are stored. |
