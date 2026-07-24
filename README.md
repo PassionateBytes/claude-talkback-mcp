@@ -213,15 +213,26 @@ Mixer, not your master volume and not the app's own internal volume.
   talkback crash, recovered on next startup — still restores your exact levels. The journal is
   per-process, and an instance only reclaims journals whose owner has exited, so several Claude
   Code windows never trip over each other's recovery data.
+- **It isn't just media players.** Detection is behavioural, not a list of known apps, so anything
+  using normal Windows audio works — media players, browser tabs (the session belongs to a
+  renderer child process, which is handled), and games. Tested against a game running borderless
+  windowed at barely-audible ambient volume.
 
 Set `TALKBACK_DUCK_LEVEL` to change how far things drop, or `TALKBACK_NO_DUCKING=1` to turn it
-off. `check_setup` reports whether ducking is active.
+off. `check_setup` reports whether ducking is active. The default `0.15` is tuned for music; for
+gaming, something gentler like `0.4` keeps combat and dialogue audible under the voice.
 
 > **Windows/WSL only.** macOS has no public API for ducking another app's audio — the workable
 > options there are lowering *system* volume (which would quiet Claude's own voice too) or an
 > AppleScript allowlist that only covers a couple of apps and misses browser audio entirely.
 > Rather than ship something that half-works, macOS and Linux simply speak over the music, exactly
 > as before.
+
+> **One exception:** an app holding the audio device in **exclusive mode** bypasses the Windows
+> mixer entirely, so nothing outside it can adjust its volume — ducking silently does nothing
+> there. This is rare in practice: exclusive mode is mostly used by pro audio software (ASIO) and
+> by games in true fullscreen-exclusive, which most modern titles no longer default to. Borderless
+> windowed — the common case — shares the mixer and ducks normally.
 
 ## How the conversational behavior works
 
