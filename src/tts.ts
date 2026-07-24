@@ -79,6 +79,11 @@ const VOICEBOX_URL = (process.env.TALKBACK_VOICEBOX_URL || "http://127.0.0.1:174
   "",
 );
 const VOICEBOX_ENV_PROFILE = process.env.TALKBACK_VOICEBOX_PROFILE?.trim() || null; // explicit per-repo pin
+// Generation is async, so we poll for the clip. The default ceiling is generous
+// because the first request after launch also loads the model onto the GPU;
+// steady-state generation is a few seconds.
+const VOICEBOX_POLL_MS = envInt("TALKBACK_VOICEBOX_POLL_MS", 400, 100, 5000);
+const VOICEBOX_TIMEOUT_MS = envInt("TALKBACK_VOICEBOX_TIMEOUT_MS", 180_000, 5_000, 900_000);
 
 // Mutable runtime state.
 let engine: Engine =
@@ -488,11 +493,34 @@ async function fetchVoicebox(
     throw new VoiceboxError(`generate: HTTP ${gen.status} ${body.slice(0, 160)}`, "http_error");
   }
   const { id } = (await gen.json()) as { id: string };
-  const res = await call(`/audio/${id}`);
-  if (!res.ok) throw new VoiceboxError(`audio: HTTP ${res.status}`, "http_error");
-  const type = res.headers.get("content-type") ?? "";
-  const ext = type.includes("mpeg") || type.includes("mp3") ? "mp3" : "wav";
-  return { audio: Buffer.from(await res.arrayBuffer()), ext };
+
+  // /generate is ASYNCHRONOUS: it returns immediately with status "generating"
+  // and an empty audio_path, and /audio/{id} 500s until the clip exists. Model
+  // inference takes seconds; the very first call after launch also has to load
+  // ~4GB of weights onto the GPU, which is far slower. So poll rather than
+  // assuming the audio is ready.
+  const deadline = Date.now() + VOICEBOX_TIMEOUT_MS;
+  for (;;) {
+    if (signal.aborted) throw new DOMException("aborted", "AbortError");
+    const res = await call(`/audio/${id}`);
+    if (res.ok) {
+      const type = res.headers.get("content-type") ?? "";
+      const ext = type.includes("mpeg") || type.includes("mp3") ? "mp3" : "wav";
+      return { audio: Buffer.from(await res.arrayBuffer()), ext };
+    }
+    // Anything other than "not ready yet" is a real failure worth surfacing.
+    if (res.status !== 404 && res.status !== 500) {
+      throw new VoiceboxError(`audio: HTTP ${res.status}`, "http_error");
+    }
+    if (Date.now() > deadline) {
+      throw new VoiceboxError(
+        `generation timed out after ${Math.round(VOICEBOX_TIMEOUT_MS / 1000)}s ` +
+          `(first run loads the model, which can take minutes)`,
+        "http_error",
+      );
+    }
+    await new Promise((r) => setTimeout(r, VOICEBOX_POLL_MS));
+  }
 }
 
 /** Probe the VoiceBox app. Used by setup diagnostics, never during playback. */
