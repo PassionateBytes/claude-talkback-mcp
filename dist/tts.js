@@ -44,10 +44,17 @@ const ELEVEN_SPEED = envFloat("ELEVENLABS_SPEED", 0.9, 0.7, 1.2); // <1 = slower
 const ELEVEN_STABILITY = envFloat("ELEVENLABS_STABILITY", 0.5, 0, 1);
 const ELEVEN_SIMILARITY = envFloat("ELEVENLABS_SIMILARITY", 0.75, 0, 1);
 const hasElevenKey = () => !!process.env.ELEVENLABS_API_KEY;
+// VoiceBox config (https://github.com/jamiepine/voicebox) — a free, local,
+// open-source neural TTS app. We talk to the REST API its desktop app hosts.
+// From WSL the app runs on the Windows side: localhost reaches it under
+// mirrored networking; otherwise point TALKBACK_VOICEBOX_URL at the host IP.
+const VOICEBOX_URL = (process.env.TALKBACK_VOICEBOX_URL || "http://127.0.0.1:17493").replace(/\/+$/, "");
+const VOICEBOX_ENV_PROFILE = process.env.TALKBACK_VOICEBOX_PROFILE?.trim() || null; // explicit per-repo pin
 // Mutable runtime state.
 let engine = process.env.TALKBACK_ENGINE || (hasElevenKey() ? "elevenlabs" : "sapi");
 let sapiVoice = process.env.TALKBACK_VOICE?.trim() || null;
 let elevenVoiceId = ELEVEN_ENV_VOICE ?? ELEVEN_FALLBACK_VOICE;
+let voiceboxProfileId = VOICEBOX_ENV_PROFILE;
 // ---- per-repo voice persistence ---------------------------------------------
 // Each repo (keyed by the directory Claude Code launched us in) remembers the
 // voice it was assigned, so it keeps the same "teammate" voice across restarts.
@@ -78,13 +85,17 @@ function saveRepoVoice(forEngine, voice) {
 }
 const pickRandom = (arr) => arr.length ? arr[Math.floor(Math.random() * arr.length)] : undefined;
 // Voices safe to auto-assign: on ElevenLabs, only free-tier "premade" voices
-// (professional/library voices 402 on free plans). SAPI: all installed voices.
+// (professional/library voices 402 on free plans). VoiceBox: any profile with
+// an id. SAPI: all installed voices.
 function usablePool(voices) {
-    return engine === "elevenlabs"
-        ? voices.filter((v) => (v.category ?? "premade") === "premade" && v.id)
-        : voices;
+    if (engine === "elevenlabs") {
+        return voices.filter((v) => (v.category ?? "premade") === "premade" && v.id);
+    }
+    if (engine === "voicebox")
+        return voices.filter((v) => v.id);
+    return voices;
 }
-const voiceToken = (v, forEngine) => forEngine === "elevenlabs" ? v.id ?? "" : v.name;
+const voiceToken = (v, forEngine) => forEngine === "sapi" ? v.name : v.id ?? "";
 /** Voice tokens already assigned to OTHER repos for a given engine. */
 function usedVoicesForEngine(forEngine) {
     const mine = `${forEngine}:${REPO_ID}`;
@@ -126,6 +137,21 @@ export async function ensureInitialized() {
                 elevenVoiceId = pick.id;
                 saveRepoVoice("elevenlabs", pick.id);
                 process.stderr.write(`[talkback] auto-assigned this repo the voice "${pick.name}" (${pick.gender ?? "?"})\n`);
+            }
+        }
+        else if (engine === "voicebox") {
+            if (VOICEBOX_ENV_PROFILE)
+                return; // pinned via env — keep
+            const saved = loadRepoVoice("voicebox");
+            if (saved) {
+                voiceboxProfileId = saved;
+                return;
+            }
+            const pick = pickFreshVoice(usablePool(await listVoices()), "voicebox");
+            if (pick?.id) {
+                voiceboxProfileId = pick.id;
+                saveRepoVoice("voicebox", pick.id);
+                process.stderr.write(`[talkback] auto-assigned this repo the VoiceBox profile "${pick.name}"\n`);
             }
         }
         else {
@@ -198,29 +224,34 @@ function sapiSpec(voice) {
             return null;
     }
 }
-// Reads MP3 bytes from stdin into a temp file and plays them via Windows
+// Reads audio bytes from stdin into a temp file and plays them via Windows
 // Media Player, blocking for the clip's natural duration. Killing the process
-// (barge-in) stops playback immediately.
-const MP3_PLAYER_PS = [
+// (barge-in) stops playback immediately. The extension matters to MediaPlayer's
+// format sniffing, so it's parameterized (mp3 for ElevenLabs, wav for VoiceBox).
+const audioPlayerPS = (ext) => [
     "$ErrorActionPreference='Stop'",
-    "$mp3=[System.IO.Path]::GetTempFileName()+'.mp3'",
-    "$fs=[System.IO.File]::Create($mp3)",
+    `$clip=[System.IO.Path]::GetTempFileName()+'.${ext}'`,
+    "$fs=[System.IO.File]::Create($clip)",
     "[Console]::OpenStandardInput().CopyTo($fs)",
     "$fs.Close()",
     "Add-Type -AssemblyName PresentationCore",
     "$pl=New-Object System.Windows.Media.MediaPlayer",
-    "$pl.Open([System.Uri]$mp3)",
+    "$pl.Open([System.Uri]$clip)",
     "$n=0; while(-not $pl.NaturalDuration.HasTimeSpan -and $n -lt 150){Start-Sleep -Milliseconds 20;$n++}",
     "$ms=if($pl.NaturalDuration.HasTimeSpan){[int]$pl.NaturalDuration.TimeSpan.TotalMilliseconds}else{6000}",
     "$pl.Play(); Start-Sleep -Milliseconds ($ms+500)",
     "$pl.Stop(); $pl.Close()",
-    "Remove-Item $mp3 -ErrorAction SilentlyContinue",
+    "Remove-Item $clip -ErrorAction SilentlyContinue",
 ].join("; ");
-function mp3PlayerSpec() {
+function audioPlayerSpec(ext) {
     if (PLATFORM === "wsl" || PLATFORM === "windows") {
-        const ps = duckingEnabled() ? duckingPlayerPS("mp3") : MP3_PLAYER_PS;
+        // VoiceBox can return WAV where ElevenLabs returns MP3, and MediaPlayer
+        // sniffs the format from the extension -- so pass it through to whichever
+        // player we use rather than assuming mp3.
+        const ps = duckingEnabled() ? duckingPlayerPS(ext) : audioPlayerPS(ext);
         return { cmd: POWERSHELL, args: ["-NoProfile", "-Command", ps] };
     }
+    // ffplay sniffs the container from the stream itself; the extension is moot.
     if (PLATFORM === "macos")
         return { cmd: "ffplay", args: ["-nodisp", "-autoexit", "-"] };
     if (PLATFORM === "linux")
@@ -289,6 +320,27 @@ function fallbackNotice(err) {
         return "The ElevenLabs key isn't working, so I'm switching to the local voice.";
     return "ElevenLabs hit a snag, switching to the local voice.";
 }
+class VoiceboxError extends Error {
+    code;
+    constructor(message, code) {
+        super(message);
+        this.code = code;
+    }
+}
+// The app not running (unreachable) or having no profiles means every line
+// would fail the same way — drop to SAPI for the session. A bad HTTP response
+// might be one flaky generation, so only fall back for that line.
+function isFatalVoiceboxError(err) {
+    return (err instanceof VoiceboxError && (err.code === "unreachable" || err.code === "no_profile"));
+}
+function voiceboxFallbackNotice(err) {
+    const code = err instanceof VoiceboxError ? err.code : "network";
+    if (code === "no_profile")
+        return "VoiceBox has no voice profiles yet, so I'm using the local voice. Create a profile in the VoiceBox app to switch back.";
+    if (code === "unreachable")
+        return "I can't reach the VoiceBox app, so I'm switching to the local voice.";
+    return "VoiceBox hit a snag, switching to the local voice.";
+}
 async function fetchEleven(text, voiceId, signal) {
     const key = process.env.ELEVENLABS_API_KEY;
     if (!key)
@@ -337,6 +389,55 @@ async function fetchEleven(text, voiceId, signal) {
         throw new ElevenError(`HTTP ${res.status} ${body.slice(0, 160)}`, code);
     }
     return Buffer.from(await res.arrayBuffer());
+}
+// VoiceBox generates to a local file, then serves it: POST /generate returns a
+// generation id, GET /audio/{id} returns the bytes. Generation is local model
+// inference — expect a second or three per line, not ElevenLabs-fast.
+async function fetchVoicebox(text, profileId, signal) {
+    if (!profileId) {
+        throw new VoiceboxError("no voice profile — create one in the VoiceBox app", "no_profile");
+    }
+    const call = async (input, init) => {
+        try {
+            return await fetch(`${VOICEBOX_URL}${input}`, { ...init, signal });
+        }
+        catch (err) {
+            if (err?.name === "AbortError")
+                throw err;
+            throw new VoiceboxError(`can't reach VoiceBox at ${VOICEBOX_URL}: ${err.message}`, "unreachable");
+        }
+    };
+    const gen = await call("/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ profile_id: profileId, text }),
+    });
+    if (!gen.ok) {
+        const body = await gen.text().catch(() => "");
+        throw new VoiceboxError(`generate: HTTP ${gen.status} ${body.slice(0, 160)}`, "http_error");
+    }
+    const { id } = (await gen.json());
+    const res = await call(`/audio/${id}`);
+    if (!res.ok)
+        throw new VoiceboxError(`audio: HTTP ${res.status}`, "http_error");
+    const type = res.headers.get("content-type") ?? "";
+    const ext = type.includes("mpeg") || type.includes("mp3") ? "mp3" : "wav";
+    return { audio: Buffer.from(await res.arrayBuffer()), ext };
+}
+/** Probe the VoiceBox app. Used by setup diagnostics, never during playback. */
+export async function voiceboxHealth() {
+    try {
+        const res = await fetch(`${VOICEBOX_URL}/health`, { signal: AbortSignal.timeout(1500) });
+        return res.ok
+            ? { ok: true, detail: `VoiceBox reachable at ${VOICEBOX_URL}` }
+            : { ok: false, detail: `VoiceBox at ${VOICEBOX_URL} answered HTTP ${res.status}` };
+    }
+    catch {
+        return {
+            ok: false,
+            detail: `VoiceBox not reachable at ${VOICEBOX_URL} — is the app running? (set TALKBACK_VOICEBOX_URL if it lives elsewhere, e.g. the Windows host IP from WSL)`,
+        };
+    }
 }
 // ---- cross-process audio lock ----------------------------------------------
 // Every Claude Code window runs its own talkback process. Without coordination
@@ -454,26 +555,36 @@ async function pump() {
         const abort = new AbortController();
         currentAbort = abort;
         try {
-            if (engine === "elevenlabs") {
+            if (engine === "elevenlabs" || engine === "voicebox") {
+                const remote = engine; // pinned: `engine` may flip to sapi on a fatal error below
                 let audio = null;
+                let ext = "mp3";
                 try {
-                    audio = await fetchEleven(item.text, item.voice || elevenVoiceId, abort.signal);
+                    if (remote === "elevenlabs") {
+                        audio = await fetchEleven(item.text, item.voice || elevenVoiceId, abort.signal);
+                    }
+                    else {
+                        const clip = await fetchVoicebox(item.text, item.voice || voiceboxProfileId, abort.signal);
+                        audio = clip.audio;
+                        ext = clip.ext;
+                    }
                 }
                 catch (err) {
                     if (abort.signal.aborted)
                         continue;
-                    const fatal = isFatalElevenError(err);
-                    process.stderr.write(`[talkback] ElevenLabs failed (${err.message})` +
+                    const fatal = remote === "elevenlabs" ? isFatalElevenError(err) : isFatalVoiceboxError(err);
+                    process.stderr.write(`[talkback] ${remote} failed (${err.message})` +
                         (fatal ? " — auto-switching to SAPI for the session\n" : "; SAPI for this line\n"));
                     if (fatal) {
-                        engine = "sapi"; // stay on SAPI; stop retrying the exhausted/broken API
-                        await playLocked(sapiSpec(null), Buffer.from(fallbackNotice(err), "utf8"), abort);
+                        engine = "sapi"; // stay on SAPI; stop retrying the dead backend
+                        const notice = remote === "elevenlabs" ? fallbackNotice(err) : voiceboxFallbackNotice(err);
+                        await playLocked(sapiSpec(null), Buffer.from(notice, "utf8"), abort);
                     }
                 }
                 if (abort.signal.aborted)
                     continue;
                 if (audio) {
-                    await playLocked(mp3PlayerSpec(), audio, abort);
+                    await playLocked(audioPlayerSpec(ext), audio, abort);
                 }
                 else {
                     await playLocked(sapiSpec(null), Buffer.from(item.text, "utf8"), abort);
@@ -529,9 +640,10 @@ export function getEngine() {
 }
 /** Switch engine at runtime. Returns false for an unknown engine name. */
 export function setEngine(e) {
-    if (e !== "sapi" && e !== "elevenlabs")
+    if (e !== "sapi" && e !== "elevenlabs" && e !== "voicebox")
         return false;
     engine = e;
+    initialized = false; // re-run voice pick/restore for the new engine on next speak
     return true;
 }
 function runCapture(cmd, args) {
@@ -608,10 +720,23 @@ async function listElevenVoices() {
     }));
     return elevenVoiceCache;
 }
+// No cache: profiles are created/renamed live in the VoiceBox app, and the
+// listing is a cheap localhost call.
+async function listVoiceboxVoices() {
+    const res = await fetch(`${VOICEBOX_URL}/profiles`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok)
+        throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json());
+    return data.map((p) => ({ name: p.name, id: p.id, culture: p.language }));
+}
 /** Enumerate voices for the active engine. */
 export async function listVoices() {
     try {
-        return engine === "elevenlabs" ? await listElevenVoices() : await listSapiVoices();
+        if (engine === "elevenlabs")
+            return await listElevenVoices();
+        if (engine === "voicebox")
+            return await listVoiceboxVoices();
+        return await listSapiVoices();
     }
     catch (err) {
         process.stderr.write(`[talkback] listVoices failed: ${err.message}\n`);
@@ -629,7 +754,7 @@ export async function resolveVoice(query) {
     const match = matchVoice(await listVoices(), query);
     if (!match)
         return null;
-    return engine === "elevenlabs" ? match.id ?? null : match.name;
+    return engine === "sapi" ? match.name : match.id ?? null;
 }
 function applyVoice(v) {
     if (engine === "elevenlabs") {
@@ -637,6 +762,12 @@ function applyVoice(v) {
             return;
         elevenVoiceId = v.id;
         saveRepoVoice("elevenlabs", v.id);
+    }
+    else if (engine === "voicebox") {
+        if (!v.id)
+            return;
+        voiceboxProfileId = v.id;
+        saveRepoVoice("voicebox", v.id);
     }
     else {
         sapiVoice = v.name;
@@ -676,7 +807,11 @@ export async function setVoice(query) {
     return match;
 }
 export function getActiveVoice() {
-    return engine === "elevenlabs" ? elevenVoiceId : sapiVoice;
+    if (engine === "elevenlabs")
+        return elevenVoiceId;
+    if (engine === "voicebox")
+        return voiceboxProfileId;
+    return sapiVoice;
 }
 /** The currently active voice, with gender if known. */
 export async function getActiveVoiceInfo() {
@@ -694,6 +829,7 @@ export async function getActiveVoiceInfo() {
 export async function getRepoRegistry() {
     const state = loadRepoState();
     const elevenById = new Map();
+    const voiceboxById = new Map();
     const sapiByName = new Map();
     try {
         if (hasElevenKey())
@@ -703,6 +839,14 @@ export async function getRepoRegistry() {
     }
     catch {
         /* eleven list unavailable — fall back to raw ids */
+    }
+    try {
+        for (const v of await listVoiceboxVoices())
+            if (v.id)
+                voiceboxById.set(v.id, v);
+    }
+    catch {
+        /* voicebox app not running — fall back to raw ids */
     }
     try {
         for (const v of await listSapiVoices())
@@ -716,7 +860,11 @@ export async function getRepoRegistry() {
         const sep = key.indexOf(":");
         const eng = key.slice(0, sep);
         const repo = key.slice(sep + 1);
-        const resolved = eng === "elevenlabs" ? elevenById.get(token) : sapiByName.get(token);
+        const resolved = eng === "elevenlabs"
+            ? elevenById.get(token)
+            : eng === "voicebox"
+                ? voiceboxById.get(token)
+                : sapiByName.get(token);
         rows.push({
             repo,
             engine: eng,
@@ -734,6 +882,9 @@ export function duckingStatus() {
 export function backendInfo() {
     if (engine === "elevenlabs") {
         return `elevenlabs (voice=${elevenVoiceId}, model=${ELEVEN_MODEL}, key=${hasElevenKey() ? "set" : "MISSING"})`;
+    }
+    if (engine === "voicebox") {
+        return `voicebox (url=${VOICEBOX_URL}, profile=${voiceboxProfileId ?? "none yet — auto-picks from the app's profiles"})`;
     }
     return `sapi (voice=${sapiVoice ?? "system default"}, rate=${RATE}) on ${PLATFORM}`;
 }
@@ -757,20 +908,20 @@ function requiredBackend(forEngine) {
         };
     }
     if (PLATFORM === "macos") {
-        return forEngine === "elevenlabs"
+        return forEngine !== "sapi"
             ? {
                 cmd: "ffplay",
                 install: "brew install ffmpeg",
-                note: "ElevenLabs MP3 playback uses ffplay (part of ffmpeg).",
+                note: "ElevenLabs/VoiceBox audio playback uses ffplay (part of ffmpeg).",
             }
             : { cmd: "say", install: null, note: "Local speech uses the built-in macOS 'say' command." };
     }
     if (PLATFORM === "linux") {
-        return forEngine === "elevenlabs"
+        return forEngine !== "sapi"
             ? {
                 cmd: "ffplay",
                 install: "sudo apt install ffmpeg",
-                note: "ElevenLabs MP3 playback uses ffplay (part of ffmpeg).",
+                note: "ElevenLabs/VoiceBox audio playback uses ffplay (part of ffmpeg).",
             }
             : { cmd: "espeak", install: "sudo apt install espeak", note: "Local speech uses espeak." };
     }
