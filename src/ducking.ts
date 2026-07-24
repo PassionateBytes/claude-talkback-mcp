@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync } from "node:fs";
+import { mkdirSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -528,6 +528,20 @@ public static class TalkbackUnduck {
 }
 `;
 
+// Backstop for a journal whose owner crashed and whose PID was later reused.
+// Generously longer than any single spoken line, so it can never fire on a duck
+// that is genuinely in progress.
+const JOURNAL_STALE_MS = 5 * 60_000;
+
+/** Has this file not been touched for `ms`? False if it can't be stat'd. */
+function olderThan(path: string, ms: number): boolean {
+  try {
+    return Date.now() - statSync(path).mtimeMs > ms;
+  } catch {
+    return false; // unreadable -- leave it alone rather than guess
+  }
+}
+
 /** Is a process still running? Mirrors the audio lock's liveness check. */
 function pidAlive(pid: number): boolean {
   try {
@@ -555,8 +569,13 @@ function reclaimableJournals(): string[] {
     const m = /^ducked-(\d+)\.json$/.exec(name);
     if (!m) continue;
     const owner = Number(m[1]);
-    if (owner !== process.pid && pidAlive(owner)) continue;
-    out.push(join(STATE_DIR, name));
+    const path = join(STATE_DIR, name);
+    // Liveness alone would strand a journal forever if its writer crashed and
+    // the OS later recycled its PID onto an unrelated process. A real duck lasts
+    // one spoken line -- seconds -- so anything this old is stale by definition,
+    // whoever currently holds that PID.
+    if (owner !== process.pid && pidAlive(owner) && !olderThan(path, JOURNAL_STALE_MS)) continue;
+    out.push(path);
   }
   return out;
 }
