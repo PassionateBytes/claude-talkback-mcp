@@ -1,3 +1,11 @@
+import {
+  duckingEnabled,
+  duckingInfo,
+  duckingPlayerPS,
+  duckingSapiPS,
+  initDucking,
+  sweepStrandedDucks,
+} from "./ducking.js";
 import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync } from "node:fs";
@@ -33,6 +41,12 @@ function detectPlatform(): Platform {
 
 export const PLATFORM = detectPlatform();
 const POWERSHELL = PLATFORM === "wsl" ? "powershell.exe" : "powershell";
+
+initDucking(PLATFORM);
+
+// If a previous run was killed mid-line, someone's music may still be ducked.
+// Clear that before we do anything else.
+sweepStrandedDucks(POWERSHELL);
 
 const clampInt = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const envInt = (name: string, def: number, lo: number, hi: number) =>
@@ -197,6 +211,12 @@ function sapiSpec(voice: string | null): Spec | null {
   switch (PLATFORM) {
     case "wsl":
     case "windows": {
+      if (duckingEnabled()) {
+        return {
+          cmd: POWERSHELL,
+          args: ["-NoProfile", "-Command", duckingSapiPS(voice, RATE)],
+        };
+      }
       const select = voice ? `try { $s.SelectVoice('${voice.replace(/'/g, "''")}') } catch {}; ` : "";
       const ps =
         "Add-Type -AssemblyName System.Speech; " +
@@ -242,7 +262,8 @@ const MP3_PLAYER_PS = [
 
 function mp3PlayerSpec(): Spec | null {
   if (PLATFORM === "wsl" || PLATFORM === "windows") {
-    return { cmd: POWERSHELL, args: ["-NoProfile", "-Command", MP3_PLAYER_PS] };
+    const ps = duckingEnabled() ? duckingPlayerPS("mp3") : MP3_PLAYER_PS;
+    return { cmd: POWERSHELL, args: ["-NoProfile", "-Command", ps] };
   }
   if (PLATFORM === "macos") return { cmd: "ffplay", args: ["-nodisp", "-autoexit", "-"] };
   if (PLATFORM === "linux") return { cmd: "ffplay", args: ["-nodisp", "-autoexit", "-"] };
@@ -549,6 +570,9 @@ export function stopSpeaking(): void {
       /* already gone */
     }
     currentChild = null;
+    // The killed player never ran its restore, so any app it ducked is stranded
+    // quiet until we put it back.
+    sweepStrandedDucks(POWERSHELL);
   }
 }
 
@@ -773,6 +797,11 @@ export async function getRepoRegistry(): Promise<RepoVoiceEntry[]> {
     });
   }
   return rows.sort((a, b) => a.repo.localeCompare(b.repo));
+}
+
+/** One-line description of whether media ducking is active on this platform. */
+export function duckingStatus(): string {
+  return duckingInfo();
 }
 
 export function backendInfo(): string {

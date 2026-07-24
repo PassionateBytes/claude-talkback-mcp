@@ -17,6 +17,7 @@ import {
   checkDependencies,
   missingDependencyWarning,
   backendInfo,
+  duckingStatus,
 } from "./tts.js";
 
 const INSTRUCTIONS = `This server gives you a VOICE. The \`speak\` tool reads short text aloud through the user's speakers. Treat it like talking to a peer sitting next to you.
@@ -31,7 +32,7 @@ HOW TO USE IT:
 Voices: each repo auto-picks its own voice on first load and remembers it, so different projects sound like different teammates. If the user asks who's talking, use \`voice_status\` to report the current voice and whether it's male/female. To change it, use \`set_voice\` — it takes a name ("brian"), a gender ("female"/"male", picks one of that gender), or "random", and saves the choice for this repo. \`list_voices\` shows the options; \`list_repo_voices\` shows which voice every repo has been assigned; \`set_engine\` toggles "sapi" (the OS's built-in free voice — SAPI on Windows, say on macOS, espeak on Linux) vs "elevenlabs" (natural, needs the user's API key). If the user says they can't hear anything, call \`check_setup\` — it reports whether a required audio tool is missing and exactly how to install it.`;
 
 const server = new McpServer(
-  { name: "claude-talkback", version: "0.3.0" },
+  { name: "claude-talkback", version: "0.4.0" },
   { instructions: INSTRUCTIONS },
 );
 
@@ -190,6 +191,7 @@ server.registerTool(
       `Node:          ${process.version}`,
       `Audio backend: ${s.backend} — ${s.found ? "found ✅" : "MISSING ❌"}`,
       s.note,
+      `Media ducking: ${duckingStatus()}`,
     ];
     if (getEngine() === "elevenlabs") {
       lines.push(
@@ -223,3 +225,4 @@ await ensureInitialized(); // pick/restore this repo's voice before the first li
 const depWarn = missingDependencyWarning();
 if (depWarn) process.stderr.write(`[talkback] ⚠️ ${depWarn}\n`);
 process.stderr.write(`[talkback] ready — backend: ${backendInfo()}\n`);
+process.stderr.write(`[talkback] ${duckingStatus()}\n`);

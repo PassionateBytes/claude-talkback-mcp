@@ -26,6 +26,11 @@ Dual output: the screen has the transcript, the voice has the gist.
 - **Agents take turns** — multiple Claude Code windows each run their own talkback process, so
   they coordinate through a shared lockfile and never talk over each other: one voice plays at a
   time, machine-wide. Combined with per-repo voices, you always know which agent is speaking.
+- **Ducks your music** (Windows/WSL) — if something is actually playing when Claude speaks
+  (iTunes, Pandora, Spotify, a browser tab), it's briefly turned down so the voice is audible,
+  then returned to *exactly* the level you had it at. Only apps genuinely emitting sound are
+  touched, and volumes are journalled to disk first, so even a mid-sentence interruption restores
+  your level rather than guessing.
 
 ## Demo
 
@@ -47,7 +52,7 @@ Hear the difference — click to listen/download (GitHub doesn't autoplay audio 
 | `set_engine` | Toggle between `sapi` and `elevenlabs` at runtime. |
 | `voice_status` | Report the active engine + current voice, including whether it's male or female. |
 | `list_repo_voices` | Show the central registry — which voice each repo/project has been assigned. |
-| `check_setup` | Report platform, engine, and whether the required audio tool + key are installed (with fixes). |
+| `check_setup` | Report platform, engine, whether the required audio tool + key are installed (with fixes), and whether media ducking is active. |
 
 ## Requirements
 
@@ -56,11 +61,13 @@ system audio tools — and Windows/WSL already ship them:
 
 - **Node.js ≥ 18.**
 - **Windows or WSL** (primary target): nothing extra. PowerShell + the built-in Windows speech
-  engine handle SAPI *and* ElevenLabs MP3 playback.
+  engine handle SAPI *and* ElevenLabs MP3 playback, and [media ducking](#ducking-your-music-windows--wsl)
+  works here.
 - **macOS** (experimental): the built-in `say` gives a good **free** voice out of the box — no
   ElevenLabs needed. `brew install ffmpeg` adds the `ffplay` used only for ElevenLabs playback.
+  Ducking is unavailable (no per-app audio API).
 - **Linux** (experimental): `sudo apt install espeak` for the free local voice, and
-  `sudo apt install ffmpeg` for ElevenLabs playback.
+  `sudo apt install ffmpeg` for ElevenLabs playback. Ducking is unavailable.
 - **ElevenLabs engine** (optional): an API key in `ELEVENLABS_API_KEY` + network access.
 
 If speech doesn't play, ask Claude to run **`check_setup`** — the server reports the exact tool
@@ -130,6 +137,8 @@ claude mcp add talkback --scope user \
 | `TALKBACK_ENGINE` | `elevenlabs` if a key is set, else `sapi` | Which engine to start on. |
 | `TALKBACK_MAX_CHARS` | `600` | Hard cap on spoken length — safety net so nothing long is read aloud. |
 | `TALKBACK_NO_AUDIO_LOCK` | (off) | Set to `1` to disable cross-agent coordination and let windows play audio at the same time. |
+| `TALKBACK_NO_DUCKING` | (off) | Set to `1` to leave other apps' volume alone while speaking. |
+| `TALKBACK_DUCK_LEVEL` | `0.15` | How far playing apps are turned down, as a fraction of their current volume (`0`–`1`). `0.15` = 15% of wherever you had it. |
 
 **SAPI**
 
@@ -184,6 +193,32 @@ open you can tell them apart by ear — like different teammates.
 Auto-pick only draws from **free-tier premade** ElevenLabs voices, so it never lands on a
 tier-locked one. To pin a repo to a specific voice, set `ELEVENLABS_VOICE_ID` in that repo's
 registration — an explicit pin always wins and is never overwritten.
+
+## Ducking your music (Windows / WSL)
+
+When Claude speaks, anything already playing is briefly turned down so the voice isn't buried,
+then put back. This is **per-application** — it moves the app's slider in the Windows Volume
+Mixer, not your master volume and not the app's own internal volume.
+
+- **Only apps actually making noise are touched.** Talkback checks each audio session's live peak
+  meter, so an app that merely has the audio device open (a silent browser tab, an idle Zoom) is
+  left alone. Sampling runs over a short window because a single reading often lands between
+  waveform peaks and reads as silence.
+- **Your level is preserved exactly.** Ducking is proportional — if you had Spotify at 55%, it
+  drops to 15% *of that* and returns to 55%, not to 100%.
+- **Interruptions are safe.** Barge-in kills the speaking process outright, which would otherwise
+  strand your music quiet forever. Volumes are journalled to `~/.claude-talkback/ducked.json`
+  *before* anything changes, so an interrupted line — or a talkback crash, recovered on next
+  startup — still restores your exact levels.
+
+Set `TALKBACK_DUCK_LEVEL` to change how far things drop, or `TALKBACK_NO_DUCKING=1` to turn it
+off. `check_setup` reports whether ducking is active.
+
+> **Windows/WSL only.** macOS has no public API for ducking another app's audio — the workable
+> options there are lowering *system* volume (which would quiet Claude's own voice too) or an
+> AppleScript allowlist that only covers a couple of apps and misses browser audio entirely.
+> Rather than ship something that half-works, macOS and Linux simply speak over the music, exactly
+> as before.
 
 ## How the conversational behavior works
 
