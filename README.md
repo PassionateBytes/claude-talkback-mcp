@@ -137,6 +137,7 @@ claude mcp add talkback --scope user \
 | `TALKBACK_ENGINE` | `elevenlabs` if a key is set, else `sapi` | Which engine to start on. |
 | `TALKBACK_MAX_CHARS` | `600` | Hard cap on spoken length — safety net so nothing long is read aloud. |
 | `TALKBACK_NO_AUDIO_LOCK` | (off) | Set to `1` to disable cross-agent coordination and let windows play audio at the same time. |
+| `TALKBACK_STATE_DIR` | `~/.claude-talkback` | Where per-repo voice choices, the audio lock, and ducking journals are stored. |
 | `TALKBACK_NO_DUCKING` | (off) | Set to `1` to leave other apps' volume alone while speaking. |
 | `TALKBACK_DUCK_LEVEL` | `0.15` | How far playing apps are turned down, as a fraction of their current volume (`0`–`1`). `0.15` = 15% of wherever you had it. |
 
@@ -207,9 +208,11 @@ Mixer, not your master volume and not the app's own internal volume.
 - **Your level is preserved exactly.** Ducking is proportional — if you had Spotify at 55%, it
   drops to 15% *of that* and returns to 55%, not to 100%.
 - **Interruptions are safe.** Barge-in kills the speaking process outright, which would otherwise
-  strand your music quiet forever. Volumes are journalled to `~/.claude-talkback/ducked.json`
-  *before* anything changes, so an interrupted line — or a talkback crash, recovered on next
-  startup — still restores your exact levels.
+  strand your music quiet forever. Volumes are journalled to
+  `~/.claude-talkback/ducked-<pid>.json` *before* anything changes, so an interrupted line — or a
+  talkback crash, recovered on next startup — still restores your exact levels. The journal is
+  per-process, and an instance only reclaims journals whose owner has exited, so several Claude
+  Code windows never trip over each other's recovery data.
 
 Set `TALKBACK_DUCK_LEVEL` to change how far things drop, or `TALKBACK_NO_DUCKING=1` to turn it
 off. `check_setup` reports whether ducking is active.

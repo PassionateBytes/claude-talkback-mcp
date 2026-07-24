@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -29,7 +29,14 @@ import { join } from "node:path";
 // const referenced above its declaration would throw at runtime (TDZ) without
 // tsc flagging it.
 const STATE_DIR = process.env.TALKBACK_STATE_DIR || join(homedir(), ".claude-talkback");
-const STATE_FILE = join(STATE_DIR, "ducked.json");
+
+// One journal per process, not one shared file. Every Claude Code window runs
+// its own talkback, so a single fixed path lets a starting instance restore and
+// delete a *live* journal belonging to an instance that is still speaking --
+// and if that instance is then killed, its own recovery data is already gone and
+// the user's music stays quiet permanently. Naming the file after the owning
+// PID means an instance only ever reclaims journals whose owner is dead.
+const STATE_FILE = join(STATE_DIR, `ducked-${process.pid}.json`);
 
 /** Escape for embedding in a single-quoted PowerShell string. */
 const psQuote = (s: string) => s.replace(/'/g, "''");
@@ -50,11 +57,13 @@ function resolveWinPath(p: string, platform: string): string | null {
 }
 
 let supported = false;
-let stateFileWin: string | null = null; // state path as Windows sees it
+let stateFileWin: string | null = null; // this process's journal, as Windows sees it
+let PLATFORM_NAME = ""; // retained so the sweep can translate other journals' paths
 
 /** Called once by tts.ts at startup with the detected platform. */
 export function initDucking(platform: string): void {
   supported = platform === "wsl" || platform === "windows";
+  PLATFORM_NAME = platform;
   if (!supported) return;
   try {
     mkdirSync(STATE_DIR, { recursive: true });
@@ -252,13 +261,18 @@ public static class TalkbackDuck {
     public static void SetStatePath(string p) { StatePath = p; }
 
     // Record what we're about to change BEFORE changing it, so a hard kill can
-    // still be undone exactly. Written as "pid volume" lines -- deliberately
+    // still be undone exactly. Written as "pid name volume" lines -- deliberately
     // trivial to parse, since a half-written file must never wedge recovery.
+    // The name guards against PID recycling: after a reboot a stale journal could
+    // otherwise match an unrelated app's session and set it to a level it never
+    // had. Process names cannot contain a space, so splitting stays unambiguous.
     static void WriteJournal(List<Ducked> ducked) {
         if (StatePath.Length == 0 || ducked.Count == 0) return;
         try {
             var sb = new System.Text.StringBuilder();
-            foreach (var d in ducked) sb.AppendLine(d.Pid + " " + d.Original.ToString("R"));
+            foreach (var d in ducked) {
+                sb.AppendLine(d.Pid + " " + d.Name.Replace(' ', '_') + " " + d.Original.ToString("R"));
+            }
             System.IO.File.WriteAllText(StatePath, sb.ToString());
         } catch (Exception e) {
             // Journalling is best-effort: without it we lose exact crash
@@ -447,16 +461,17 @@ public static class TalkbackUnduck {
             return; // unreadable journal -- nothing safe to do
         }
 
-        var wanted = new Dictionary<uint, float>();
+        // pid -> (expected process name, level to restore)
+        var wanted = new Dictionary<uint, KeyValuePair<string, float>>();
         foreach (var line in lines) {
             var parts = line.Split(' ');
-            if (parts.Length != 2) continue;
+            if (parts.Length != 3) continue;
             uint pid;
             float vol;
             if (uint.TryParse(parts[0], out pid) &&
-                float.TryParse(parts[1], System.Globalization.NumberStyles.Float,
+                float.TryParse(parts[2], System.Globalization.NumberStyles.Float,
                                System.Globalization.CultureInfo.InvariantCulture, out vol)) {
-                wanted[pid] = vol;
+                wanted[pid] = new KeyValuePair<string, float>(parts[1], vol);
             }
         }
         if (wanted.Count == 0) { TryDelete(statePath); return; }
@@ -479,8 +494,21 @@ public static class TalkbackUnduck {
             uint pid = 0;
             var c2 = c as IAudioSessionControl2;
             if (c2 != null) c2.GetProcessId(out pid);
-            float original;
-            if (pid == 0 || !wanted.TryGetValue(pid, out original)) continue;
+            KeyValuePair<string, float> entry;
+            if (pid == 0 || !wanted.TryGetValue(pid, out entry)) continue;
+
+            // Confirm the PID still belongs to the app we ducked. Windows recycles
+            // PIDs from low numbers after a reboot, so a journal that outlived one
+            // could otherwise match a stranger's session.
+            string live = "";
+            try { live = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName.Replace(' ', '_'); }
+            catch { continue; } // process is gone; its session is gone with it
+            if (!string.Equals(live, entry.Key, StringComparison.OrdinalIgnoreCase)) {
+                Console.Error.WriteLine("[talkback] skipping pid=" + pid + ": now " + live + ", journalled as " + entry.Key);
+                continue;
+            }
+
+            float original = entry.Value;
             var v = c as ISimpleAudioVolume;
             if (v == null) continue;
             float cur;
@@ -500,19 +528,59 @@ public static class TalkbackUnduck {
 }
 `;
 
+/** Is a process still running? Mirrors the audio lock's liveness check. */
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM"; // exists, not ours to signal
+  }
+}
+
+/**
+ * Journals this process may reclaim: its own, plus any whose owning PID is dead.
+ * A live *other* instance's journal is left strictly alone -- it is still
+ * speaking, and its journal is the only way to undo its duck if it gets killed.
+ */
+function reclaimableJournals(): string[] {
+  let names: string[];
+  try {
+    names = readdirSync(STATE_DIR);
+  } catch {
+    return []; // no state dir yet -- nothing was ever ducked
+  }
+  const out: string[] = [];
+  for (const name of names) {
+    const m = /^ducked-(\d+)\.json$/.exec(name);
+    if (!m) continue;
+    const owner = Number(m[1]);
+    if (owner !== process.pid && pidAlive(owner)) continue;
+    out.push(join(STATE_DIR, name));
+  }
+  return out;
+}
+
 /**
  * Undo any duck left behind by a killed player. Fire-and-forget: this runs after
  * barge-in, and must never block the next line from speaking.
  */
 export function sweepStrandedDucks(powershell: string): void {
-  if (!duckingEnabled() || !stateFileWin) return;
-  // Nothing journalled means nothing was interrupted -- skip the PowerShell
+  if (!duckingEnabled()) return;
+  // Nothing reclaimable means nothing was interrupted -- skip the PowerShell
   // spawn entirely, which is the common case on every clean line.
-  if (!existsSync(STATE_FILE)) return;
+  const journals = reclaimableJournals();
+  if (journals.length === 0) return;
+  const winPaths: string[] = [];
+  for (const j of journals) {
+    const w = resolveWinPath(j, PLATFORM_NAME);
+    if (w) winPaths.push(`'${psQuote(w)}'`);
+  }
+  if (winPaths.length === 0) return;
   const ps = [
     "$ErrorActionPreference='SilentlyContinue'",
     `Add-Type -TypeDefinition @'\n${SWEEP_CSHARP}\n'@ -Language CSharp`,
-    `[TalkbackUnduck]::Sweep('${psQuote(stateFileWin)}')`,
+    `@(${winPaths.join(",")}) | ForEach-Object { [TalkbackUnduck]::Sweep($_) }`,
   ].join("; ");
   try {
     const child = spawn(powershell, ["-NoProfile", "-Command", ps], {
@@ -532,7 +600,7 @@ export function sweepStrandedDucks(powershell: string): void {
  * spoken directly rather than played from audio bytes.
  */
 export function duckingSapiPS(voice: string | null, rate: number): string {
-  const select = voice ? `try { $s.SelectVoice('${voice.replace(/'/g, "''")}') } catch {}; ` : "";
+  const select = voice ? `try { $s.SelectVoice('${psQuote(voice)}') } catch {}; ` : "";
   return [
     "$ErrorActionPreference='Stop'",
     `Add-Type -TypeDefinition @'\n${DUCK_CSHARP}\n'@ -Language CSharp -ReferencedAssemblies PresentationCore,WindowsBase,System.Xaml`,
