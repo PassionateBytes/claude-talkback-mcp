@@ -1,3 +1,4 @@
+import { duckingEnabled, duckingInfo, duckingPlayerPS, duckingSapiPS, initDucking, sweepStrandedDucks, } from "./ducking.js";
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
@@ -22,6 +23,10 @@ function detectPlatform() {
 }
 export const PLATFORM = detectPlatform();
 const POWERSHELL = PLATFORM === "wsl" ? "powershell.exe" : "powershell";
+initDucking(PLATFORM);
+// If a previous run was killed mid-line, someone's music may still be ducked.
+// Clear that before we do anything else.
+sweepStrandedDucks(POWERSHELL);
 const clampInt = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const envInt = (name, def, lo, hi) => clampInt(parseInt(process.env[name] ?? "", 10) || def, lo, hi);
 const envFloat = (name, def, lo, hi) => {
@@ -163,6 +168,12 @@ function sapiSpec(voice) {
     switch (PLATFORM) {
         case "wsl":
         case "windows": {
+            if (duckingEnabled()) {
+                return {
+                    cmd: POWERSHELL,
+                    args: ["-NoProfile", "-Command", duckingSapiPS(voice, RATE)],
+                };
+            }
             const select = voice ? `try { $s.SelectVoice('${voice.replace(/'/g, "''")}') } catch {}; ` : "";
             const ps = "Add-Type -AssemblyName System.Speech; " +
                 "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
@@ -207,7 +218,8 @@ const MP3_PLAYER_PS = [
 ].join("; ");
 function mp3PlayerSpec() {
     if (PLATFORM === "wsl" || PLATFORM === "windows") {
-        return { cmd: POWERSHELL, args: ["-NoProfile", "-Command", MP3_PLAYER_PS] };
+        const ps = duckingEnabled() ? duckingPlayerPS("mp3") : MP3_PLAYER_PS;
+        return { cmd: POWERSHELL, args: ["-NoProfile", "-Command", ps] };
     }
     if (PLATFORM === "macos")
         return { cmd: "ffplay", args: ["-nodisp", "-autoexit", "-"] };
@@ -506,6 +518,9 @@ export function stopSpeaking() {
             /* already gone */
         }
         currentChild = null;
+        // The killed player never ran its restore, so any app it ducked is stranded
+        // quiet until we put it back.
+        sweepStrandedDucks(POWERSHELL);
     }
 }
 // ---- engine + voice management ----------------------------------------------
@@ -711,6 +726,10 @@ export async function getRepoRegistry() {
         });
     }
     return rows.sort((a, b) => a.repo.localeCompare(b.repo));
+}
+/** One-line description of whether media ducking is active on this platform. */
+export function duckingStatus() {
+    return duckingInfo();
 }
 export function backendInfo() {
     if (engine === "elevenlabs") {

@@ -2,7 +2,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { speak, stopSpeaking, listVoices, setVoice, resolveVoice, getActiveVoice, getActiveVoiceInfo, getRepoRegistry, getEngine, setEngine, ensureInitialized, checkDependencies, missingDependencyWarning, backendInfo, } from "./tts.js";
+import { speak, stopSpeaking, listVoices, setVoice, resolveVoice, getActiveVoice, getActiveVoiceInfo, getRepoRegistry, getEngine, setEngine, ensureInitialized, checkDependencies, missingDependencyWarning, backendInfo, duckingStatus, } from "./tts.js";
 const INSTRUCTIONS = `This server gives you a VOICE. The \`speak\` tool reads short text aloud through the user's speakers. Treat it like talking to a peer sitting next to you.
 
 HOW TO USE IT:
@@ -13,7 +13,7 @@ HOW TO USE IT:
 5. Tone: warm, direct, first person, contractions. A collaborator, not a narrator. No preamble, no filler.
 
 Voices: each repo auto-picks its own voice on first load and remembers it, so different projects sound like different teammates. If the user asks who's talking, use \`voice_status\` to report the current voice and whether it's male/female. To change it, use \`set_voice\` — it takes a name ("brian"), a gender ("female"/"male", picks one of that gender), or "random", and saves the choice for this repo. \`list_voices\` shows the options; \`list_repo_voices\` shows which voice every repo has been assigned; \`set_engine\` toggles "sapi" (the OS's built-in free voice — SAPI on Windows, say on macOS, espeak on Linux) vs "elevenlabs" (natural, needs the user's API key). If the user says they can't hear anything, call \`check_setup\` — it reports whether a required audio tool is missing and exactly how to install it.`;
-const server = new McpServer({ name: "claude-talkback", version: "0.3.0" }, { instructions: INSTRUCTIONS });
+const server = new McpServer({ name: "claude-talkback", version: "0.4.0" }, { instructions: INSTRUCTIONS });
 server.registerTool("speak", {
     title: "Speak aloud (conversational)",
     description: "Speak a short, conversational line to the user through their speakers. Pass ONE or TWO plain sentences — the gist, never full output/code/logs. Call this at the end of each top-level response. Set interrupt:true to cut off whatever is currently being spoken and say this instead (barge-in). Optionally set voice to override the active voice for this line only.",
@@ -130,6 +130,7 @@ server.registerTool("check_setup", {
         `Node:          ${process.version}`,
         `Audio backend: ${s.backend} — ${s.found ? "found ✅" : "MISSING ❌"}`,
         s.note,
+        `Media ducking: ${duckingStatus()}`,
     ];
     if (getEngine() === "elevenlabs") {
         lines.push(`ElevenLabs key: ${process.env.ELEVENLABS_API_KEY ? "set ✅" : "MISSING ❌ — set ELEVENLABS_API_KEY"}`);
@@ -155,3 +156,4 @@ const depWarn = missingDependencyWarning();
 if (depWarn)
     process.stderr.write(`[talkback] ⚠️ ${depWarn}\n`);
 process.stderr.write(`[talkback] ready — backend: ${backendInfo()}\n`);
+process.stderr.write(`[talkback] ${duckingStatus()}\n`);
