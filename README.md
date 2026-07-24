@@ -141,10 +141,25 @@ Install [VoiceBox](https://voicebox.sh), create a voice profile in the app, and 
 running — talkback auto-picks a profile per repo just like the other engines. Confirm a test
 generation works **inside the VoiceBox app** before wiring it up here.
 
-> **Known VoiceBox issue:** the **TADA (HumeAI)** engine currently fails for everyone with
+**Which model — this matters more than anything else here.** VoiceBox can generate with several
+models, and they are not close on speed. Measured on an RTX 3090, generating the same three lines:
+
+| Model | Short line | Long line | vs. realtime |
+|-------|-----------|-----------|--------------|
+| **LuxTTS** | **0.8s** | **0.8s** | ~10× faster |
+| Qwen3-TTS 0.6B | 10.0s | 43.4s | ~3.5× slower |
+| Qwen3-TTS 1.7B | 12.6s | 40.8s | ~5× slower |
+
+Qwen is the app's default and is *slower than the speech it produces*, so during a long task the
+voice falls further behind with every line. LuxTTS returns in under a second no matter the length,
+and still clones a voice profile. **Talkback therefore requests LuxTTS by default** — set
+`TALKBACK_VOICEBOX_ENGINE` to override, or to `""` to use whatever the profile specifies.
+
+> **Known VoiceBox issues:** the **TADA (HumeAI)** engine fails for everyone with
 > *"HumeAI/tada-codec does not appear to have a file named pytorch_model.bin…"*
-> ([voicebox#734](https://github.com/jamiepine/voicebox/issues/734)). Build your profile on a
-> different engine — **Kokoro** is small and reliable; Qwen3-TTS and Chatterbox also work.
+> ([voicebox#734](https://github.com/jamiepine/voicebox/issues/734)), and **Chatterbox Turbo**
+> fails with *"Unexpected result type: &lt;class 'float'&gt;"* — both reproduce inside the VoiceBox
+> app itself, so they aren't talkback bugs. LuxTTS and Qwen3-TTS both work.
 
 **WSL users — read this.** VoiceBox runs on the Windows side and binds its API to
 `127.0.0.1:17493`, which WSL's default **NAT** networking cannot reach — talkback will fall back
@@ -210,6 +225,7 @@ to the local voice and `check_setup` will report the app unreachable. Two fixes:
 |-----|---------|---------|
 | `TALKBACK_VOICEBOX_URL` | `http://127.0.0.1:17493` | Where the VoiceBox app's local API lives. Point it at the Windows host IP when talkback runs in WSL without mirrored networking. |
 | `TALKBACK_VOICEBOX_PROFILE` | auto-picked per repo | Pin a specific voice-profile id. An explicit pin always wins and is never overwritten. |
+| `TALKBACK_VOICEBOX_ENGINE` | `luxtts` | Which model generates the audio. LuxTTS is ~50× faster than the app's Qwen default and still clones. Set to `""` to use the profile's own setting. |
 
 ### A note on free-tier ElevenLabs
 

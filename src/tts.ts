@@ -84,6 +84,14 @@ const VOICEBOX_ENV_PROFILE = process.env.TALKBACK_VOICEBOX_PROFILE?.trim() || nu
 // steady-state generation is a few seconds.
 const VOICEBOX_POLL_MS = envInt("TALKBACK_VOICEBOX_POLL_MS", 400, 100, 5000);
 const VOICEBOX_TIMEOUT_MS = envInt("TALKBACK_VOICEBOX_TIMEOUT_MS", 180_000, 5_000, 900_000);
+// Which of VoiceBox's models generates the audio. This matters enormously for a
+// tool built on short conversational asides: measured on an RTX 3090, Qwen3-TTS
+// takes 10-40s per line (3-5x SLOWER than the speech it produces, so queued
+// lines fall progressively further behind), while LuxTTS returns in under a
+// second regardless of length -- faster than realtime -- and still clones a
+// voice profile. So LuxTTS is the default rather than the app's own, which is
+// Qwen. Set to "" to defer to whatever the profile specifies.
+const VOICEBOX_ENGINE = (process.env.TALKBACK_VOICEBOX_ENGINE ?? "luxtts").trim();
 
 // Mutable runtime state.
 // The OS's built-in voice is always the default: it's free, offline, and works
@@ -489,7 +497,12 @@ async function fetchVoicebox(
   const gen = await call("/generate", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ profile_id: profileId, text }),
+    body: JSON.stringify({
+      profile_id: profileId,
+      text,
+      // Omitted entirely when blank, so the profile's own default applies.
+      ...(VOICEBOX_ENGINE ? { engine: VOICEBOX_ENGINE } : {}),
+    }),
   });
   if (!gen.ok) {
     const body = await gen.text().catch(() => "");
@@ -1005,7 +1018,8 @@ export function backendInfo(): string {
     return `elevenlabs (voice=${elevenVoiceId}, model=${ELEVEN_MODEL}, key=${hasElevenKey() ? "set" : "MISSING"})`;
   }
   if (engine === "voicebox") {
-    return `voicebox (url=${VOICEBOX_URL}, profile=${voiceboxProfileId ?? "none yet — auto-picks from the app's profiles"})`;
+    const model = VOICEBOX_ENGINE || "profile default";
+    return `voicebox (url=${VOICEBOX_URL}, model=${model}, profile=${voiceboxProfileId ?? "none yet — auto-picks from the app's profiles"})`;
   }
   return `sapi (voice=${sapiVoice ?? "system default"}, rate=${RATE}) on ${PLATFORM}`;
 }
