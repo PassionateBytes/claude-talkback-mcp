@@ -367,6 +367,16 @@ function runPlayer(spec: Spec | null, input: Buffer, abort: AbortController): Pr
       done();
     });
     child.on("exit", done);
+    // The player can exit before we finish writing -- barge-in kills it outright,
+    // and a PowerShell startup failure closes the pipe immediately. Without a
+    // handler the resulting EPIPE is an unhandled 'error' event, which takes the
+    // whole server down: one failed clip would end the voice for the session.
+    child.stdin?.on("error", (err: NodeJS.ErrnoException) => {
+      if (err.code !== "EPIPE") {
+        process.stderr.write(`[talkback] player stdin: ${err.message}\n`);
+      }
+      done(); // the clip is lost either way; don't leave the queue stalled
+    });
     child.stdin?.end(input);
   });
 }
