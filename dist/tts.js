@@ -783,6 +783,20 @@ async function listElevenVoices() {
 }
 // No cache: profiles are created/renamed live in the VoiceBox app, and the
 // listing is a cheap localhost call.
+/**
+ * Gender of a preset voice, read from its id. VoiceBox reports no gender on a
+ * profile, but preset voice ids encode it: "<language><gender>_<name>", e.g.
+ * af_bella (American female), bm_george (British male), jf_alpha (Japanese
+ * female). Verified against all 50 of Kokoro's presets -- the second character
+ * is "f" or "m" with no exceptions. Undefined for anything not matching, so an
+ * unfamiliar naming scheme degrades to "gender unknown" rather than a wrong guess.
+ */
+function genderFromPresetVoiceId(voiceId) {
+    const m = /^[a-z]([fm])_/.exec(voiceId ?? "");
+    if (!m)
+        return undefined;
+    return m[1] === "f" ? "female" : "male";
+}
 async function listVoiceboxVoices() {
     const res = await fetch(`${VOICEBOX_URL}/profiles`, { signal: AbortSignal.timeout(3000) });
     if (!res.ok)
@@ -794,7 +808,14 @@ async function listVoiceboxVoices() {
         // an engine the profile will reject -- see voiceboxEngineFor().
         voiceboxProfileEngine.set(p.id, p.voice_type === "preset" ? p.preset_engine ?? null : null);
     }
-    return data.map((p) => ({ name: p.name, id: p.id, culture: p.language }));
+    return data.map((p) => ({
+        name: p.name,
+        id: p.id,
+        culture: p.language,
+        // Only presets expose a gender; a cloned voice sounds like whoever it cloned,
+        // which VoiceBox doesn't record, so it stays undefined.
+        gender: genderFromPresetVoiceId(p.preset_voice_id),
+    }));
 }
 /** Enumerate voices for the active engine. */
 export async function listVoices() {
