@@ -215,9 +215,9 @@ docker run -d --name kokoro -p 127.0.0.1:8880:8880 ghcr.io/remsky/kokoro-fastapi
 | Plugin setting | Env var | Value |
 |---|---|---|
 | Speech engine | `TALKBACK_ENGINE` | `openai` |
-| OpenAI: API base URL | `TALKBACK_OPENAI_URL` | `http://127.0.0.1:8880/v1` |
-| OpenAI: model | `TALKBACK_OPENAI_MODEL` | `kokoro` |
-| OpenAI: voice (optional) | `TALKBACK_OPENAI_VOICE` | e.g. `af_heart`; empty = auto-pick per repo |
+| OpenAI Engine: API base URL | `TALKBACK_OPENAI_URL` | `http://127.0.0.1:8880/v1` |
+| OpenAI Engine: model | `TALKBACK_OPENAI_MODEL` | `kokoro` |
+| OpenAI Engine: voice (optional) | `TALKBACK_OPENAI_VOICE` | e.g. `af_heart`; empty = auto-pick per repo |
 
 `list_voices` then shows Kokoro's voices with their gender (`af_heart`, `bm_george`, ...), and
 each repo auto-picks one like it does on the other engines. Use the `-gpu` image if you have an
@@ -236,8 +236,8 @@ curl -X POST http://127.0.0.1:8000/v1/models/speaches-ai/piper-en_US-lessac-medi
 | Plugin setting | Env var | Value |
 |---|---|---|
 | Speech engine | `TALKBACK_ENGINE` | `openai` |
-| OpenAI: API base URL | `TALKBACK_OPENAI_URL` | `http://127.0.0.1:8000/v1` |
-| OpenAI: model | `TALKBACK_OPENAI_MODEL` | `speaches-ai/piper-en_US-lessac-medium` |
+| OpenAI Engine: API base URL | `TALKBACK_OPENAI_URL` | `http://127.0.0.1:8000/v1` |
+| OpenAI Engine: model | `TALKBACK_OPENAI_MODEL` | `speaches-ai/piper-en_US-lessac-medium` |
 
 Each Piper model is a single voice, so with Piper you pick the voice through the model and
 `set_voice` has no audible effect. Prefer `-medium` models: the `-high` ones are several times

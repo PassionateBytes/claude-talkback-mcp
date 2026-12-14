@@ -77,13 +77,13 @@
     },
     "sapi_voice": {
       "type": "string",
-      "title": "SAPI: voice name (optional)",
+      "title": "SAPI Engine: voice name (optional)",
       "description": "e.g. 'Microsoft Zira Desktop', 'Samantha'. Empty = auto-pick per repo.",
       "default": ""
     },
     "sapi_rate": {
       "type": "number",
-      "title": "SAPI: speed",
+      "title": "SAPI Engine: speed",
       "description": "-10 to 10.",
       "default": 1,
       "min": -10,
@@ -91,51 +91,51 @@
     },
     "elevenlabs_api_key": {
       "type": "string",
-      "title": "ElevenLabs: API key",
+      "title": "ElevenLabs Engine: API key",
       "description": "Leave empty unless you use the elevenlabs engine.",
       "sensitive": true,
       "default": ""
     },
     "elevenlabs_voice_id": {
       "type": "string",
-      "title": "ElevenLabs: voice id (optional)",
+      "title": "ElevenLabs Engine: voice id (optional)",
       "description": "Empty = auto-pick a free premade voice per repo.",
       "default": ""
     },
     "elevenlabs_model": {
       "type": "string",
-      "title": "ElevenLabs: model",
+      "title": "ElevenLabs Engine: model",
       "description": "eleven_flash_v2_5 is fastest; eleven_multilingual_v2 or eleven_v3 sound richer.",
       "default": "eleven_flash_v2_5"
     },
     "openai_url": {
       "type": "string",
-      "title": "OpenAI: API base URL",
+      "title": "OpenAI Engine: API base URL",
       "description": "https://api.openai.com/v1, or a self-hosted server such as http://127.0.0.1:8880/v1 (Kokoro-FastAPI) or http://127.0.0.1:8000/v1 (Speaches).",
       "default": "https://api.openai.com/v1"
     },
     "openai_api_key": {
       "type": "string",
-      "title": "OpenAI: API key",
+      "title": "OpenAI Engine: API key",
       "description": "Needed for OpenAI; leave empty for servers that need none.",
       "sensitive": true,
       "default": ""
     },
     "openai_model": {
       "type": "string",
-      "title": "OpenAI: model",
+      "title": "OpenAI Engine: model",
       "description": "tts-1 or gpt-4o-mini-tts on OpenAI, kokoro on Kokoro-FastAPI, e.g. speaches-ai/piper-en_US-lessac-medium on Speaches.",
       "default": "tts-1"
     },
     "openai_voice": {
       "type": "string",
-      "title": "OpenAI: voice (optional)",
+      "title": "OpenAI Engine: voice (optional)",
       "description": "e.g. nova on OpenAI, af_heart on Kokoro. Empty = auto-pick per repo.",
       "default": ""
     },
     "openai_speed": {
       "type": "number",
-      "title": "OpenAI: speed",
+      "title": "OpenAI Engine: speed",
       "description": "0.25 to 4.",
       "default": 1,
       "min": 0.25,
