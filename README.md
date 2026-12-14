@@ -7,13 +7,21 @@ Gives Claude Code a **voice**. It speaks short, conversational, peer-style summa
 it's doing out your speakers — while the full detail still scrolls in the terminal as usual.
 Dual output: the screen has the transcript, the voice has the gist.
 
+- **Installs as a Claude Code plugin** — settings in the `/plugin` dialog, keys stored as
+  secrets, and `/talkback:talk on|off` to switch the voice in chat. The plain MCP-server
+  install still works.
+- **Talks as much as the moment needs** — three levels Claude picks per turn: `terse` (a line
+  when something needs you), `narrate` (milestones while it works), `discuss` (spoken reasoning
+  while planning). Fix one when you like, or replace the default with your own instructions.
+- **Quiet where it can't play** — by default the voice starts only if the engine can actually
+  produce sound on this machine, so one shared setup stays silent on machines without the tools.
 - **Three engines, toggle live:**
   - `sapi` — your OS's built-in voice, free and offline with zero setup: Windows SAPI, macOS
     `say`, or Linux `espeak`. (macOS `say` sounds surprisingly good — no API key needed.)
   - `elevenlabs` — natural cloud voice. Bring your own API key.
   - `openai` — OpenAI's speech API, or any server that speaks the same API. Point it at a
-    self-hosted [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) for a natural voice
-    that is free and stays on your own machine.
+    self-hosted Kokoro or Piper server ([setup](#natural-local-voices-kokoro-piper)) for a
+    natural voice that is free and stays on your own machine.
 - **A free built-in voice on every OS** — no API key required anywhere:
   - **Windows / WSL** — Windows SAPI. From WSL it reaches the Windows audio stack via
     `powershell.exe` (SAPI speaks directly; ElevenLabs MP3 plays through Windows MediaPlayer),
@@ -64,6 +72,8 @@ This is a **Node/TypeScript** MCP server (no Python). Beyond Node, the only depe
 system audio tools — and Windows/WSL already ship them:
 
 - **Node.js ≥ 18.**
+- **Claude Code** with plugin support (`/plugin`) for the recommended install; any version with
+  MCP support for the MCP-only install.
 - **Windows or WSL** (primary target): nothing extra. PowerShell + the built-in Windows speech
   engine handle SAPI *and* ElevenLabs MP3 playback, and [media ducking](#ducking-your-music-windows--wsl)
   works here.
@@ -82,9 +92,10 @@ that's missing and how to install it, and every `speak` result warns you when a 
 > **Platform support:** built and tested for **WSL + Windows**. The macOS/Linux paths are
 > best-effort and less battle-tested; `check_setup` will tell you what's needed there.
 
-## Install as a Claude Code plugin
+## Install as a Claude Code plugin (recommended)
 
-The simplest route. The repo is also a plugin marketplace:
+The recommended route: one install, settings in a dialog, keys stored as secrets, and a chat
+command to switch the voice. The repo is also its own plugin marketplace:
 
 ```
 /plugin marketplace add jarvann/claude-talkback-mcp
@@ -99,6 +110,9 @@ talking-instructions file, and each engine's voice, model, URL and keys. Change 
 with `/plugin configure talkback@claude-talkback`. Keys are stored as secrets, not in your
 settings file. Restart Claude Code after changing settings.
 
+For a natural voice that stays on your machine, set up a [local speech
+server](#natural-local-voices-kokoro-piper) first and enter its URL and model in the dialog.
+
 The plugin adds a chat command:
 
 | Command | Effect |
@@ -112,10 +126,18 @@ The plugin adds a chat command:
 
 You can also just say "stop talking" or "talk to me".
 
-The plugin runs the same server as below with no build step. Don't also register it with
-`claude mcp add`, or you'll get two voices.
+The plugin runs the same server as the MCP-only install, with no build step. Don't also
+register it with `claude mcp add`, or you'll get two voices.
 
-## Install the MCP server only
+## Install as an MCP server only
+
+The alternative to the plugin. Register the server directly if your Claude Code has no plugin
+support, if you want it in one project only (`--scope project`, shared with your team through
+the project's `.mcp.json`), or if you'd rather manage updates through npm. Every feature works
+except the `/talkback:talk` command: switch the voice by asking instead ("stop talking"). Settings
+are the [env vars](#configuration-env-vars) below, passed with `--env`.
+
+### 1. Install the package
 
 ```bash
 npm install -g claude-talkback-mcp
@@ -140,7 +162,7 @@ npm install && npm run build
 
 </details>
 
-## Register with Claude Code
+### 2. Register with Claude Code
 
 `--scope user` makes it available in every project (use `--scope project` to scope to one repo).
 The **same commands work on native Windows/PowerShell** — the server auto-detects the environment.
@@ -160,41 +182,15 @@ claude mcp add talkback --scope user \
   -- claude-talkback-mcp
 ```
 
-**With a local Kokoro voice (natural, free, nothing leaves your machine):**
+**With a [local speech server](#natural-local-voices-kokoro-piper)** (here Kokoro):
 
 ```bash
-docker run -d --name kokoro -p 127.0.0.1:8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
-
 claude mcp add talkback --scope user \
   --env TALKBACK_ENGINE="openai" \
   --env TALKBACK_OPENAI_URL="http://127.0.0.1:8880/v1" \
   --env TALKBACK_OPENAI_MODEL="kokoro" \
   -- claude-talkback-mcp
 ```
-
-`list_voices` then shows Kokoro's voices with their gender (`af_heart`, `bm_george`, ...), and
-each repo auto-picks one like it does on the other engines. Use the `-gpu` image if you have an
-NVIDIA GPU. Any other server that implements `POST /v1/audio/speech` works the same way.
-
-Kokoro needs a reasonably fast CPU: on a weak or shared one it can generate speech slower than it
-plays, and lines fall further and further behind. [Piper](https://github.com/OHF-Voice/piper1-gpl)
-is far lighter and runs faster than real time almost anywhere, at some cost in naturalness.
-[Speaches](https://github.com/speaches-ai/speaches) serves it through the same API:
-
-```bash
-docker run -d --name speaches -p 127.0.0.1:8000:8000 ghcr.io/speaches-ai/speaches:latest-cpu
-curl -X POST http://127.0.0.1:8000/v1/models/speaches-ai/piper-en_US-lessac-medium   # download a voice
-
-claude mcp add talkback --scope user \
-  --env TALKBACK_ENGINE="openai" \
-  --env TALKBACK_OPENAI_URL="http://127.0.0.1:8000/v1" \
-  --env TALKBACK_OPENAI_MODEL="speaches-ai/piper-en_US-lessac-medium" \
-  -- claude-talkback-mcp
-```
-
-Each Piper model is a single voice, so with Piper you pick the voice through
-`TALKBACK_OPENAI_MODEL` and `set_voice` has no audible effect. Prefer `-medium` models: the
-`-high` ones are several times slower.
 
 > **Not installed globally?** Replace `claude-talkback-mcp` with either
 > `npx -y github:jarvann/claude-talkback-mcp` (no install), or — from a source checkout —
@@ -203,7 +199,59 @@ Each Piper model is a single voice, so with Piper you pick the voice through
 > Claude Code loads MCP servers at startup — after `mcp add` / changing env, **restart Claude
 > Code** (or `/mcp` → reconnect) for changes to take effect. Confirm with `/mcp`.
 
+## Natural local voices (Kokoro, Piper)
+
+The `openai` engine works with any server that implements OpenAI's `POST /v1/audio/speech`.
+Two self-hosted options give a natural voice that is free and never leaves your machine. Both
+work with either install route: plugin users enter the values in the `/plugin` dialog, MCP-only
+users pass the matching `--env` vars.
+
+**[Kokoro](https://github.com/remsky/Kokoro-FastAPI)**: the more natural of the two.
+
+```bash
+docker run -d --name kokoro -p 127.0.0.1:8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
+```
+
+| Plugin setting | Env var | Value |
+|---|---|---|
+| Speech engine | `TALKBACK_ENGINE` | `openai` |
+| Speech API base URL | `TALKBACK_OPENAI_URL` | `http://127.0.0.1:8880/v1` |
+| Speech model | `TALKBACK_OPENAI_MODEL` | `kokoro` |
+| Voice (optional) | `TALKBACK_OPENAI_VOICE` | e.g. `af_heart`; empty = auto-pick per repo |
+
+`list_voices` then shows Kokoro's voices with their gender (`af_heart`, `bm_george`, ...), and
+each repo auto-picks one like it does on the other engines. Use the `-gpu` image if you have an
+NVIDIA GPU.
+
+**[Piper](https://github.com/OHF-Voice/piper1-gpl)**, via [Speaches](https://github.com/speaches-ai/speaches):
+for weaker machines. Kokoro needs a reasonably fast CPU: on a weak or shared one it can generate
+speech slower than it plays, and lines fall further and further behind. Piper is far lighter and
+runs faster than real time almost anywhere, at some cost in naturalness.
+
+```bash
+docker run -d --name speaches -p 127.0.0.1:8000:8000 ghcr.io/speaches-ai/speaches:latest-cpu
+curl -X POST http://127.0.0.1:8000/v1/models/speaches-ai/piper-en_US-lessac-medium   # download a voice
+```
+
+| Plugin setting | Env var | Value |
+|---|---|---|
+| Speech engine | `TALKBACK_ENGINE` | `openai` |
+| Speech API base URL | `TALKBACK_OPENAI_URL` | `http://127.0.0.1:8000/v1` |
+| Speech model | `TALKBACK_OPENAI_MODEL` | `speaches-ai/piper-en_US-lessac-medium` |
+
+Each Piper model is a single voice, so with Piper you pick the voice through the model and
+`set_voice` has no audible effect. Prefer `-medium` models: the `-high` ones are several times
+slower.
+
+The server doesn't have to run where Claude Code does: any URL it can reach works, for example a
+faster laptop's Kokoro reached from a remote dev box through an SSH port forward.
+
 ## Configuration (env vars)
+
+Plugin users set these through the `/plugin` dialog: each dialog field maps to one variable
+below. Variables without a dialog field (ducking, the audio lock, ElevenLabs fine-tuning) keep
+their defaults unless set in the environment Claude Code is started from, which both install
+routes pass on to the server.
 
 **General**
 
