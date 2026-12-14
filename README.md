@@ -50,12 +50,13 @@ Hear the difference — click to listen/download (GitHub doesn't autoplay audio 
 |------|--------------|
 | `speak` | Speak one or two short sentences. `interrupt:true` cuts off current speech; `voice` overrides for that line. |
 | `stop_speaking` | Immediately silence and clear the queue. |
+| `set_talk` | Turn the voice on or off for this session. While off, `speak` says nothing. |
 | `list_voices` | List every voice available for the **active engine** (★ = active). |
 | `set_voice` | Set + remember the voice for this repo. Takes a name/id, a partial (`"jessica"`), a **gender** (`"female"`/`"male"` → random of that gender), or `"random"`. |
 | `set_engine` | Switch between `sapi`, `elevenlabs` and `openai` at runtime. |
-| `voice_status` | Report the active engine + current voice, including whether it's male or female. |
+| `voice_status` | Report the active engine + current voice (with gender when known), and whether talk is on. |
 | `list_repo_voices` | Show the central registry — which voice each repo/project has been assigned. |
-| `check_setup` | Report platform, engine, whether the required audio tool + key are installed (with fixes), and whether media ducking is active. |
+| `check_setup` | Report platform, engine, talk on/off and why, whether the required audio tool + key are installed (with fixes), and whether media ducking is active. |
 
 ## Requirements
 
@@ -81,7 +82,38 @@ that's missing and how to install it, and every `speak` result warns you when a 
 > **Platform support:** built and tested for **WSL + Windows**. The macOS/Linux paths are
 > best-effort and less battle-tested; `check_setup` will tell you what's needed there.
 
-## Install
+## Install as a Claude Code plugin
+
+The simplest route. The repo is also a plugin marketplace:
+
+```
+/plugin marketplace add jarvann/claude-talkback-mcp
+/plugin install talkback@claude-talkback
+```
+
+(On Claude Code 2.1.275 or later, `/plugin install talkback --marketplace jarvann/claude-talkback-mcp`
+does both in one step.)
+
+The install dialog asks for the settings: engine, voice at session start, an optional
+talking-instructions file, and each engine's voice, model, URL and keys. Change them later
+with `/plugin configure talkback@claude-talkback`. Keys are stored as secrets, not in your
+settings file. Restart Claude Code after changing settings.
+
+The plugin adds a chat command:
+
+| Command | Effect |
+|---|---|
+| `/talkback:talk on` | Voice on. |
+| `/talkback:talk off` | Voice off; Claude stops calling `speak`. |
+| `/talkback:talk status` | Engine, voice, and whether talk is on. |
+| `/talkback:talk <anything else>` | How to talk from now on, e.g. `terse`, `only at the end`, or a mode named in your instructions file. |
+
+You can also just say "stop talking" or "talk to me".
+
+The plugin runs the same server as below with no build step. Don't also register it with
+`claude mcp add`, or you'll get two voices.
+
+## Install the MCP server only
 
 ```bash
 npm install -g claude-talkback-mcp
@@ -176,6 +208,8 @@ Each Piper model is a single voice, so with Piper you pick the voice through
 | Var | Default | Meaning |
 |-----|---------|---------|
 | `TALKBACK_ENGINE` | `elevenlabs` if a key is set, else `sapi` | Which engine to start on. |
+| `TALKBACK_STARTUP` | `auto` | Voice at session start: `on`, `off`, or `auto` = on only if the active engine can play on this machine (audio tool installed, plus key set or server reachable). With `auto`, one shared configuration stays quiet on machines without the tools. |
+| `TALKBACK_INSTRUCTIONS_FILE` | — | Markdown file that replaces the built-in guidance on when and how to talk (see [below](#how-the-conversational-behavior-works)). |
 | `TALKBACK_MAX_CHARS` | `600` | Hard cap on spoken length — safety net so nothing long is read aloud. |
 | `TALKBACK_NO_AUDIO_LOCK` | (off) | Set to `1` to disable cross-agent coordination and let windows play audio at the same time. |
 | `TALKBACK_STATE_DIR` | `~/.claude-talkback` | Where per-repo voice choices, the audio lock, and ducking journals are stored. |
@@ -298,6 +332,25 @@ The server ships **instructions** (surfaced to Claude Code on connect) telling C
    and you can keep chatting — then speak the result when it finishes.
 4. Keep turns short so you can interrupt between them; use `interrupt:true` to pivot when you talk.
 5. Talk like a collaborator — warm, first person, no filler.
+
+### Your own talking style
+
+Set `TALKBACK_INSTRUCTIONS_FILE` (plugin setting: *Talking instructions file*) to a markdown
+file and its text replaces the five rules above. The server still adds the tool reference
+and the on/off state, so only write how and when to talk. For example, named modes:
+
+```markdown
+Talk at one of three levels; default is "narrate". The user switches with
+/talkback:talk <mode> or by asking.
+
+- terse: one short line at the end only ("done, please review the diff").
+- narrate: a line at each milestone, then the gist at the end.
+- discuss: during planning, speak your reasoning in full sentences, a few at a time.
+
+Never speak code, paths, or tables; say "the table above" and give the takeaway.
+```
+
+Raise `TALKBACK_MAX_CHARS` if a mode asks for longer spoken passages.
 
 > **Note on "talk to it while it works":** Claude Code is turn-based — while it's blocked on a
 > single foreground operation it isn't running, so there's no true simultaneous chat *within*

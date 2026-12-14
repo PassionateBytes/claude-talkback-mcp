@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { z } from "zod";
 import {
   speak,
@@ -18,18 +20,52 @@ import {
   missingDependencyWarning,
   backendInfo,
   duckingStatus,
+  initTalkState,
+  isTalkEnabled,
+  setTalk,
+  talkStatus,
+  talkReasonText,
+  engineAvailability,
 } from "./tts.js";
 
-const INSTRUCTIONS = `This server gives you a VOICE. The \`speak\` tool reads short text aloud through the user's speakers. Treat it like talking to a peer sitting next to you.
+// How and when to talk. TALKBACK_INSTRUCTIONS_FILE replaces this part with the
+// user's own text; the tool reference below is always sent.
+const DEFAULT_STYLE = `This server gives you a VOICE. The \`speak\` tool reads short text aloud through the user's speakers. Treat it like talking to a peer sitting next to you.
 
 HOW TO USE IT:
 1. End each top-level response with a \`speak\` call: ONE or TWO short, conversational sentences that capture the gist of what you did or found. The screen already has the full detail — the voice is the summary. NEVER speak code, logs, file contents, stack traces, or long lists; describe them in a sentence instead ("tests pass", "found three usages", "pushed to main").
 2. DON'T GO SILENT during longer multi-step work (tracing code, multi-file edits, investigations). Speak a short one-line update at each MILESTONE as you go — e.g. "commits are clean… now checking the encryption path… round-trip matches." Narrate at milestones, NOT on every tool call: per-tool narration makes the voice lag behind the work and gets spammy; milestone-level keeps you present and in sync. If you're about to do several tool calls in a row without talking, that's the cue to speak first.
 3. Before starting slow work, \`speak\` a quick heads-up ("kicking off the build, I'll keep talking while it runs"), then PREFER running that work in the BACKGROUND so your turn ends and the user can keep chatting. When it finishes, \`speak\` a short result.
 4. Keep turns short so the user can interrupt between them. If the user talks while you're narrating, pass interrupt:true on your next \`speak\` so the current line is cut off and you respond to them.
-5. Tone: warm, direct, first person, contractions. A collaborator, not a narrator. No preamble, no filler.
+5. Tone: warm, direct, first person, contractions. A collaborator, not a narrator. No preamble, no filler.`;
+
+const TOOL_REFERENCE = `On/off: the user can switch your voice on or off at any time (in their words, or with the /talkback:talk command); call \`set_talk\` to do it. While voice is off, don't call \`speak\` at all.
 
 Voices: each repo auto-picks its own voice on first load and remembers it, so different projects sound like different teammates. If the user asks who's talking, use \`voice_status\` to report the current voice and whether it's male/female. To change it, use \`set_voice\` — it takes a name ("brian"), a gender ("female"/"male", picks one of that gender), or "random", and saves the choice for this repo. \`list_voices\` shows the options; \`list_repo_voices\` shows which voice every repo has been assigned; \`set_engine\` switches between "sapi" (the OS's built-in free voice — SAPI on Windows, say on macOS, espeak on Linux), "elevenlabs" (natural, needs the user's API key), and "openai" (OpenAI's speech API or any compatible server, e.g. a local Kokoro). If the user says they can't hear anything, call \`check_setup\` — it reports whether a required audio tool is missing and exactly how to install it.`;
+
+function loadStyle(): string {
+  const file = process.env.TALKBACK_INSTRUCTIONS_FILE?.trim();
+  if (!file) return DEFAULT_STYLE;
+  const path = file.startsWith("~/") ? homedir() + file.slice(1) : file;
+  try {
+    const text = readFileSync(path, "utf8").trim();
+    if (text) return text;
+    process.stderr.write(`[talkback] instructions file ${path} is empty — using the built-in ones\n`);
+  } catch (err) {
+    process.stderr.write(
+      `[talkback] can't read instructions file ${path} (${(err as Error).message}) — using the built-in ones\n`,
+    );
+  }
+  return DEFAULT_STYLE;
+}
+
+await initTalkState();
+
+const startupLine = isTalkEnabled()
+  ? "Voice is ON at the start of this session."
+  : `Voice is OFF at the start of this session (${talkReasonText()}). Don't call \`speak\` until the user turns it on.`;
+
+const INSTRUCTIONS = `${loadStyle()}\n\n${TOOL_REFERENCE}\n\n${startupLine}`;
 
 const server = new McpServer(
   { name: "claude-talkback", version: "0.4.0" },
@@ -57,6 +93,16 @@ server.registerTool(
     },
   },
   async ({ text, interrupt, voice }) => {
+    if (!isTalkEnabled()) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: "(voice is off — nothing spoken; don't call speak until the user turns voice on with set_talk)",
+          },
+        ],
+      };
+    }
     const resolved = voice ? ((await resolveVoice(voice)) ?? undefined) : undefined;
     const r = speak(text, { interrupt: interrupt ?? false, voice: resolved });
     const base = r.skipped ? "(nothing to speak)" : `🔊 ${r.spoken}`;
@@ -79,6 +125,25 @@ server.registerTool(
   async () => {
     stopSpeaking();
     return { content: [{ type: "text", text: "🔇 stopped" }] };
+  },
+);
+
+server.registerTool(
+  "set_talk",
+  {
+    title: "Turn voice on or off",
+    description:
+      "Switch the voice on or off for this session, when the user asks (\"talk to me\", \"stop talking\", \"voice off\"). Turning it off also cuts any line in progress. While off, don't call speak.",
+    inputSchema: {
+      enabled: z.boolean().describe("true = voice on, false = voice off."),
+    },
+  },
+  async ({ enabled }) => {
+    setTalk(enabled);
+    if (!enabled) return { content: [{ type: "text", text: "🔇 Voice is off." }] };
+    const a = await engineAvailability();
+    const warn = a.ok ? "" : `\n\n⚠️ ${a.reason}, so speech may not play (run check_setup for details).`;
+    return { content: [{ type: "text", text: `🔊 Voice is on. ${backendInfo()}${warn}` }] };
   },
 );
 
@@ -149,7 +214,11 @@ server.registerTool(
     const v = await getActiveVoiceInfo();
     const name = v?.name ?? "unknown";
     const gender = v?.gender ? `, ${v.gender}` : "";
-    return { content: [{ type: "text", text: `Engine: ${getEngine()} — voice: ${name}${gender}` }] };
+    return {
+      content: [
+        { type: "text", text: `Engine: ${getEngine()} — voice: ${name}${gender} — talk: ${talkStatus()}` },
+      ],
+    };
   },
 );
 
@@ -188,6 +257,7 @@ server.registerTool(
     const lines = [
       `Platform:      ${s.platform}`,
       `Engine:        ${getEngine()}`,
+      `Talk:          ${talkStatus()}`,
       `Node:          ${process.version}`,
       `Audio backend: ${s.backend} — ${s.found ? "found ✅" : "MISSING ❌"}`,
       s.note,
@@ -225,5 +295,5 @@ await server.connect(transport);
 await ensureInitialized(); // pick/restore this repo's voice before the first line
 const depWarn = missingDependencyWarning();
 if (depWarn) process.stderr.write(`[talkback] ⚠️ ${depWarn}\n`);
-process.stderr.write(`[talkback] ready — backend: ${backendInfo()}\n`);
+process.stderr.write(`[talkback] ready — backend: ${backendInfo()} — talk: ${talkStatus()}\n`);
 process.stderr.write(`[talkback] ${duckingStatus()}\n`);

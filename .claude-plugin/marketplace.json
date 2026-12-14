@@ -1,0 +1,12 @@
+{
+  "name": "claude-talkback",
+  "owner": { "name": "Cory Loriot" },
+  "description": "claude-talkback: a voice for Claude Code.",
+  "plugins": [
+    {
+      "name": "talkback",
+      "source": "./",
+      "description": "Gives Claude Code a voice: short spoken updates while the full detail stays on screen. Switch it on and off in chat."
+    }
+  ]
+}

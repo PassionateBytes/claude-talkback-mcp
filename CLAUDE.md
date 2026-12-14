@@ -21,7 +21,11 @@ Because Claude Code loads MCP servers at startup, a rebuilt server is not live u
 
 Three files. `src/index.ts` is a thin MCP shell: it registers the tools, formats their text output, and connects a `StdioServerTransport`. `src/tts.ts` holds voice/engine behavior and all mutable state in module-level variables (`engine`, `sapiVoice`, `elevenVoiceId`). `src/ducking.ts` is self-contained and knows nothing about engines or voices. There is one server process per Claude Code window.
 
-The `INSTRUCTIONS` string in `index.ts` is the product. It is sent to Claude Code on connect and is what actually produces the conversational, milestone-narrating behavior — the tools are just plumbing. Editing it changes how every user's Claude talks; keep it in sync with the README's "How the conversational behavior works" section.
+The repo is also a Claude Code plugin and its own marketplace: `.claude-plugin/plugin.json` (manifest, plus `userConfig`, the settings prompted in `/plugin`), `.claude-plugin/marketplace.json` (source `./`), `.mcp.json` (starts `dist/index.js` and maps every `userConfig` value onto the env vars below), and `skills/talk/SKILL.md` (`/talkback:talk`). A new env var that users should set from the plugin needs a matching `userConfig` entry and `.mcp.json` mapping. Check with `claude plugin validate .`; load a working copy with `claude --plugin-dir .`. Unset plugin values may arrive as empty strings, so env parsing must treat "" (and unknown values) as "use the default".
+
+The instructions in `index.ts` are the product. They are sent to Claude Code on connect and are what actually produce the conversational, milestone-narrating behavior — the tools are just plumbing. They are assembled from three parts: `DEFAULT_STYLE` (when and how to talk; replaced wholesale by `TALKBACK_INSTRUCTIONS_FILE`), `TOOL_REFERENCE` (always sent), and a line stating whether voice starts on or off. Editing `DEFAULT_STYLE` changes how every user's Claude talks; keep it in sync with the README's "How the conversational behavior works" section.
+
+Talk on/off (`set_talk`, `TALKBACK_STARTUP`) lives in `tts.ts`. `auto` decides once at startup via `engineAvailability()`: audio tool present, plus a key (ElevenLabs, OpenAI cloud) or a reachable server (custom OpenAI-compatible URL). While off, the `speak` handler returns without queueing.
 
 ### Engines and the platform split
 

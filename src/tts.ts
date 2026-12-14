@@ -91,8 +91,10 @@ const OPENAI_BUILTIN_VOICES = [
 ];
 
 // Mutable runtime state.
+const ENGINES: Engine[] = ["sapi", "elevenlabs", "openai"];
+const ENV_ENGINE = process.env.TALKBACK_ENGINE?.trim() as Engine | undefined;
 let engine: Engine =
-  (process.env.TALKBACK_ENGINE as Engine) || (hasElevenKey() ? "elevenlabs" : "sapi");
+  ENV_ENGINE && ENGINES.includes(ENV_ENGINE) ? ENV_ENGINE : hasElevenKey() ? "elevenlabs" : "sapi";
 let sapiVoice: string | null = process.env.TALKBACK_VOICE?.trim() || null;
 let elevenVoiceId: string = ELEVEN_ENV_VOICE ?? ELEVEN_FALLBACK_VOICE;
 let openaiVoice: string = OPENAI_ENV_VOICE ?? OPENAI_FALLBACK_VOICE;
@@ -723,8 +725,8 @@ export function getEngine(): Engine {
 
 /** Switch engine at runtime. Returns false for an unknown engine name. */
 export function setEngine(e: string): boolean {
-  if (e !== "sapi" && e !== "elevenlabs" && e !== "openai") return false;
-  engine = e;
+  if (!ENGINES.includes(e as Engine)) return false;
+  engine = e as Engine;
   return true;
 }
 
@@ -1097,4 +1099,78 @@ export function missingDependencyWarning(forEngine: Engine = engine): string | n
   if (s.found) return null;
   const how = s.install ? ` Install it with: ${s.install}` : "";
   return `Audio backend "${s.backend}" wasn't found on this ${s.platform} system, so speech can't play.${how}`;
+}
+
+// ---- talk on/off ------------------------------------------------------------
+// Voice can be switched off for a session without unloading the server.
+// TALKBACK_STARTUP picks the initial state: "on", "off", or "auto" (on only when
+// the active engine can actually produce sound on this machine), so one shared
+// configuration stays quiet on machines that lack the tools or the server.
+
+export type Startup = "auto" | "on" | "off";
+
+const STARTUP: Startup = (() => {
+  const v = (process.env.TALKBACK_STARTUP ?? "").trim().toLowerCase();
+  return v === "on" || v === "off" ? v : "auto";
+})();
+
+const PROBE_TIMEOUT_MS = 2000;
+
+let talkEnabled = true;
+let talkReason = "";
+
+/**
+ * Whether the active engine can speak here: its audio tool is installed and,
+ * for cloud or server engines, a key is configured or the server answers.
+ */
+export async function engineAvailability(): Promise<{ ok: boolean; reason: string }> {
+  const deps = checkDependencies(engine);
+  if (!deps.found) return { ok: false, reason: `audio backend "${deps.backend}" not found` };
+  if (engine === "elevenlabs" && !hasElevenKey()) {
+    return { ok: false, reason: "ELEVENLABS_API_KEY not set" };
+  }
+  if (engine === "openai") {
+    if (OPENAI_URL === OPENAI_DEFAULT_URL) {
+      if (!OPENAI_KEY) return { ok: false, reason: "no OpenAI API key set" };
+    } else {
+      try {
+        // Any HTTP answer means the server is up; the status doesn't matter.
+        await fetch(OPENAI_URL, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+      } catch {
+        return { ok: false, reason: `speech server ${OPENAI_URL} not reachable` };
+      }
+    }
+  }
+  return { ok: true, reason: `${engine} engine ready` };
+}
+
+/** Apply TALKBACK_STARTUP. Call once before the server announces its instructions. */
+export async function initTalkState(): Promise<void> {
+  if (STARTUP === "on" || STARTUP === "off") {
+    talkEnabled = STARTUP === "on";
+    talkReason = `TALKBACK_STARTUP=${STARTUP}`;
+    return;
+  }
+  const a = await engineAvailability();
+  talkEnabled = a.ok;
+  talkReason = `auto: ${a.reason}`;
+}
+
+export function isTalkEnabled(): boolean {
+  return talkEnabled;
+}
+
+export function talkStatus(): string {
+  return `${talkEnabled ? "on" : "off"} (${talkReason})`;
+}
+
+export function talkReasonText(): string {
+  return talkReason;
+}
+
+/** Turn voice on or off. Turning it off also cuts any line in progress. */
+export function setTalk(enabled: boolean): void {
+  talkEnabled = enabled;
+  talkReason = "set in this session";
+  if (!enabled) stopSpeaking();
 }
