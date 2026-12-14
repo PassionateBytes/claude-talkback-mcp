@@ -72,8 +72,8 @@ This is a **Node/TypeScript** MCP server (no Python). Beyond Node, the only depe
 system audio tools — and Windows/WSL already ship them:
 
 - **Node.js ≥ 18.**
-- **Claude Code** with plugin support (`/plugin`) for the recommended install; any version with
-  MCP support for the MCP-only install.
+- **Claude Code** with plugin support (`/plugin`) for the plugin install; any version with MCP
+  support for the MCP-only install.
 - **Windows or WSL** (primary target): nothing extra. PowerShell + the built-in Windows speech
   engine handle SAPI *and* ElevenLabs MP3 playback, and [media ducking](#ducking-your-music-windows--wsl)
   works here.
@@ -92,10 +92,10 @@ that's missing and how to install it, and every `speak` result warns you when a 
 > **Platform support:** built and tested for **WSL + Windows**. The macOS/Linux paths are
 > best-effort and less battle-tested; `check_setup` will tell you what's needed there.
 
-## Install as a Claude Code plugin (recommended)
+## Install as a Claude Code plugin
 
-The recommended route: one install, settings in a dialog, keys stored as secrets, and a chat
-command to switch the voice. The repo is also its own plugin marketplace:
+One install, settings in a dialog, keys stored as secrets, and a chat command to switch the
+voice. The repo is also its own plugin marketplace:
 
 ```
 /plugin marketplace add jarvann/claude-talkback-mcp
@@ -131,11 +131,11 @@ register it with `claude mcp add`, or you'll get two voices.
 
 ## Install as an MCP server only
 
-The alternative to the plugin. Register the server directly if your Claude Code has no plugin
-support, if you want it in one project only (`--scope project`, shared with your team through
-the project's `.mcp.json`), or if you'd rather manage updates through npm. Every feature works
-except the `/talkback:talk` command: switch the voice by asking instead ("stop talking"). Settings
-are the [env vars](#configuration-env-vars) below, passed with `--env`.
+Register the server directly if your Claude Code has no plugin support, if you want it in one
+project only (`--scope project`, shared with your team through the project's `.mcp.json`), or if
+you'd rather manage updates through npm. Every feature works except the `/talkback:talk`
+command: switch the voice by asking instead ("stop talking"). Settings are the
+[env vars](#configuration-env-vars) below, passed with `--env`.
 
 ### 1. Install the package
 
