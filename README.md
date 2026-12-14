@@ -106,7 +106,9 @@ The plugin adds a chat command:
 | `/talkback:talk on` | Voice on. |
 | `/talkback:talk off` | Voice off; Claude stops calling `speak`. |
 | `/talkback:talk status` | Engine, voice, and whether talk is on. |
-| `/talkback:talk <anything else>` | How to talk from now on, e.g. `terse`, `only at the end`, or a mode named in your instructions file. |
+| `/talkback:talk terse \| narrate \| discuss` | Fix the talking level (see [below](#how-the-conversational-behavior-works)). |
+| `/talkback:talk auto` | Let Claude pick the level per turn again (the default). |
+| `/talkback:talk <anything else>` | A free-form request (`slower`, `only at the end`) or a mode from your own instructions file. |
 
 You can also just say "stop talking" or "talk to me".
 
@@ -322,35 +324,32 @@ gaming, something gentler like `0.4` keeps combat and dialogue audible under the
 
 ## How the conversational behavior works
 
-The server ships **instructions** (surfaced to Claude Code on connect) telling Claude to:
+The server ships **instructions** (surfaced to Claude Code on connect) that set how and when
+Claude talks. The default is [`instructions/default.md`](instructions/default.md): three
+levels that Claude picks per turn, so it talks as much as the situation calls for.
 
-1. End each top-level response with a short spoken summary — never read code, logs, or long
-   lists aloud, just the gist.
-2. **Don't go silent during long multi-step work** — speak a one-line update at each *milestone*
-   (not every tool call), so you hear progress as it happens instead of only at the end.
-3. Give a spoken heads-up before slow work, then **run it in the background** so its turn ends
-   and you can keep chatting — then speak the result when it finishes.
-4. Keep turns short so you can interrupt between them; use `interrupt:true` to pivot when you talk.
-5. Talk like a collaborator — warm, first person, no filler.
+| Mode | When | What you hear |
+|---|---|---|
+| `terse` | quick answers, finished results | one short line at the end, only when something needs you |
+| `narrate` | multi-step work | a line when real work starts, one per milestone, the gist at the end |
+| `discuss` | planning, design questions | the reasoning in full sentences, a few at a time, while the written answer builds up |
+
+Fix a level with `/talkback:talk terse` (or `narrate`, `discuss`), or just ask ("keep it
+short", "talk me through it"). `/talkback:talk auto` hands the choice back to Claude. Beyond the
+modes, the default asks Claude to give a heads-up before slow work and run it in the
+background, to keep turns short so you can interrupt, and to write for the ear: no code,
+paths or tables read aloud, just what they mean.
 
 ### Your own talking style
 
 Set `TALKBACK_INSTRUCTIONS_FILE` (plugin setting: *Talking instructions file*) to a markdown
-file and its text replaces the five rules above. The server still adds the tool reference
-and the on/off state, so only write how and when to talk. For example, named modes:
+file and its text replaces the default entirely. The server still adds the tool reference
+and the on/off state, so only write how and when to talk. The easiest start is a copy of
+[`instructions/default.md`](instructions/default.md) to edit: other modes, a different tone,
+a fixed language. Point the setting at your copy, not at the installed plugin's file, which
+is replaced on every update.
 
-```markdown
-Talk at one of three levels; default is "narrate". The user switches with
-/talkback:talk <mode> or by asking.
-
-- terse: one short line at the end only ("done, please review the diff").
-- narrate: a line at each milestone, then the gist at the end.
-- discuss: during planning, speak your reasoning in full sentences, a few at a time.
-
-Never speak code, paths, or tables; say "the table above" and give the takeaway.
-```
-
-Raise `TALKBACK_MAX_CHARS` if a mode asks for longer spoken passages.
+Raise `TALKBACK_MAX_CHARS` if your style asks for longer spoken passages.
 
 > **Note on "talk to it while it works":** Claude Code is turn-based — while it's blocked on a
 > single foreground operation it isn't running, so there's no true simultaneous chat *within*

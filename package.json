@@ -28,7 +28,8 @@
     "claude-talkback-mcp": "dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "instructions"
   ],
   "scripts": {
     "build": "tsc",
