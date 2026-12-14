@@ -25,7 +25,7 @@ The `INSTRUCTIONS` string in `index.ts` is the product. It is sent to Claude Cod
 
 ### Engines and the platform split
 
-`Engine` is `"sapi" | "elevenlabs"`. Despite the name, **`sapi` means "the OS's built-in free TTS"** — Windows SAPI via PowerShell, macOS `say`, or Linux `espeak`. It's the universal fallback and the only engine that speaks text directly; ElevenLabs fetches MP3 bytes and hands them to a separate player process.
+`Engine` is `"sapi" | "elevenlabs" | "openai"`. Despite the name, **`sapi` means "the OS's built-in free TTS"** — Windows SAPI via PowerShell, macOS `say`, or Linux `espeak`. It's the universal fallback and the only engine that speaks text directly; ElevenLabs and `openai` fetch MP3 bytes and hand them to a separate player process. `openai` targets any server implementing OpenAI's `POST /audio/speech` (OpenAI itself, or a self-hosted Kokoro-FastAPI via `TALKBACK_OPENAI_URL`); the generic `OPENAI_API_KEY` is only sent when that URL is OpenAI's own.
 
 `PLATFORM` is detected once at load (`wsl` is Linux with "microsoft" in `/proc/version`). WSL is the primary target and reaches Windows audio by shelling out to `powershell.exe` — no audio passthrough needed. That's why the spec builders branch on platform rather than on engine.
 

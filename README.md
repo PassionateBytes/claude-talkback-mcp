@@ -7,22 +7,25 @@ Gives Claude Code a **voice**. It speaks short, conversational, peer-style summa
 it's doing out your speakers — while the full detail still scrolls in the terminal as usual.
 Dual output: the screen has the transcript, the voice has the gist.
 
-- **Two engines, toggle live:**
+- **Three engines, toggle live:**
   - `sapi` — your OS's built-in voice, free and offline with zero setup: Windows SAPI, macOS
     `say`, or Linux `espeak`. (macOS `say` sounds surprisingly good — no API key needed.)
   - `elevenlabs` — natural cloud voice. Bring your own API key.
+  - `openai` — OpenAI's speech API, or any server that speaks the same API. Point it at a
+    self-hosted [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) for a natural voice
+    that is free and stays on your own machine.
 - **A free built-in voice on every OS** — no API key required anywhere:
   - **Windows / WSL** — Windows SAPI. From WSL it reaches the Windows audio stack via
     `powershell.exe` (SAPI speaks directly; ElevenLabs MP3 plays through Windows MediaPlayer),
     so there's no audio-passthrough setup.
   - **macOS** — the built-in **`say`** command. Nothing to install, and its voices (Samantha,
     Alex, the downloadable "enhanced" ones) sound noticeably better than Windows SAPI.
-  - **Linux** — `espeak` for the built-in voice (plus `ffplay` for ElevenLabs playback).
+  - **Linux** — `espeak` for the built-in voice (plus `ffplay` for ElevenLabs and OpenAI-compatible playback).
 - **Pick any voice** — `list_voices` / `set_voice`, an env default, or a per-line override.
 - **Non-blocking & interruptible** — speaking never stalls Claude; a new line can cut off the
   current one (barge-in) so it pivots to you mid-sentence.
-- **Graceful fallback** — if an ElevenLabs call fails (quota, tier-locked voice, network), it
-  automatically falls back to SAPI so you're never left in silence.
+- **Graceful fallback** — if an ElevenLabs or OpenAI-compatible call fails (quota, tier-locked
+  voice, server down), it automatically falls back to SAPI so you're never left in silence.
 - **Agents take turns** — multiple Claude Code windows each run their own talkback process, so
   they coordinate through a shared lockfile and never talk over each other: one voice plays at a
   time, machine-wide. Combined with per-repo voices, you always know which agent is speaking.
@@ -49,7 +52,7 @@ Hear the difference — click to listen/download (GitHub doesn't autoplay audio 
 | `stop_speaking` | Immediately silence and clear the queue. |
 | `list_voices` | List every voice available for the **active engine** (★ = active). |
 | `set_voice` | Set + remember the voice for this repo. Takes a name/id, a partial (`"jessica"`), a **gender** (`"female"`/`"male"` → random of that gender), or `"random"`. |
-| `set_engine` | Toggle between `sapi` and `elevenlabs` at runtime. |
+| `set_engine` | Switch between `sapi`, `elevenlabs` and `openai` at runtime. |
 | `voice_status` | Report the active engine + current voice, including whether it's male or female. |
 | `list_repo_voices` | Show the central registry — which voice each repo/project has been assigned. |
 | `check_setup` | Report platform, engine, whether the required audio tool + key are installed (with fixes), and whether media ducking is active. |
@@ -67,8 +70,10 @@ system audio tools — and Windows/WSL already ship them:
   ElevenLabs needed. `brew install ffmpeg` adds the `ffplay` used only for ElevenLabs playback.
   Ducking is unavailable (no per-app audio API).
 - **Linux** (experimental): `sudo apt install espeak` for the free local voice, and
-  `sudo apt install ffmpeg` for ElevenLabs playback. Ducking is unavailable.
+  `sudo apt install ffmpeg` for ElevenLabs and OpenAI-compatible playback. Ducking is unavailable.
 - **ElevenLabs engine** (optional): an API key in `ELEVENLABS_API_KEY` + network access.
+- **OpenAI-compatible engine** (optional): an OpenAI API key, or a reachable compatible server
+  such as Kokoro-FastAPI (no key needed).
 
 If speech doesn't play, ask Claude to run **`check_setup`** — the server reports the exact tool
 that's missing and how to install it, and every `speak` result warns you when a backend is absent.
@@ -121,6 +126,42 @@ claude mcp add talkback --scope user \
   -- claude-talkback-mcp
 ```
 
+**With a local Kokoro voice (natural, free, nothing leaves your machine):**
+
+```bash
+docker run -d --name kokoro -p 127.0.0.1:8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu:latest
+
+claude mcp add talkback --scope user \
+  --env TALKBACK_ENGINE="openai" \
+  --env TALKBACK_OPENAI_URL="http://127.0.0.1:8880/v1" \
+  --env TALKBACK_OPENAI_MODEL="kokoro" \
+  -- claude-talkback-mcp
+```
+
+`list_voices` then shows Kokoro's voices with their gender (`af_heart`, `bm_george`, ...), and
+each repo auto-picks one like it does on the other engines. Use the `-gpu` image if you have an
+NVIDIA GPU. Any other server that implements `POST /v1/audio/speech` works the same way.
+
+Kokoro needs a reasonably fast CPU: on a weak or shared one it can generate speech slower than it
+plays, and lines fall further and further behind. [Piper](https://github.com/OHF-Voice/piper1-gpl)
+is far lighter and runs faster than real time almost anywhere, at some cost in naturalness.
+[Speaches](https://github.com/speaches-ai/speaches) serves it through the same API:
+
+```bash
+docker run -d --name speaches -p 127.0.0.1:8000:8000 ghcr.io/speaches-ai/speaches:latest-cpu
+curl -X POST http://127.0.0.1:8000/v1/models/speaches-ai/piper-en_US-lessac-medium   # download a voice
+
+claude mcp add talkback --scope user \
+  --env TALKBACK_ENGINE="openai" \
+  --env TALKBACK_OPENAI_URL="http://127.0.0.1:8000/v1" \
+  --env TALKBACK_OPENAI_MODEL="speaches-ai/piper-en_US-lessac-medium" \
+  -- claude-talkback-mcp
+```
+
+Each Piper model is a single voice, so with Piper you pick the voice through
+`TALKBACK_OPENAI_MODEL` and `set_voice` has no audible effect. Prefer `-medium` models: the
+`-high` ones are several times slower.
+
 > **Not installed globally?** Replace `claude-talkback-mcp` with either
 > `npx -y github:jarvann/claude-talkback-mcp` (no install), or — from a source checkout —
 > `node /path/to/claude-talkback-mcp/dist/index.js`.
@@ -159,6 +200,17 @@ claude mcp add talkback --scope user \
 | `ELEVENLABS_SPEED` | `0.9` | Pacing, `0.7`–`1.2`. `<1` = slower/less rushed. |
 | `ELEVENLABS_STABILITY` | `0.5` | `0`–`1`. Higher = more consistent delivery. |
 | `ELEVENLABS_SIMILARITY` | `0.75` | `0`–`1`. Similarity boost. |
+
+**OpenAI-compatible**
+
+| Var | Default | Meaning |
+|-----|---------|---------|
+| `TALKBACK_OPENAI_URL` | `https://api.openai.com/v1` | Base URL of the speech API. Set it to a self-hosted server, e.g. `http://127.0.0.1:8880/v1` for Kokoro-FastAPI. |
+| `TALKBACK_OPENAI_API_KEY` | — | Key sent as a bearer token. Leave unset for servers that need none. |
+| `OPENAI_API_KEY` | — | Used only when `TALKBACK_OPENAI_URL` is OpenAI itself, so a custom server never receives it. |
+| `TALKBACK_OPENAI_MODEL` | `tts-1` | Model name. `kokoro` for Kokoro-FastAPI; `gpt-4o-mini-tts` or `tts-1-hd` on OpenAI. |
+| `TALKBACK_OPENAI_VOICE` | auto-picked per repo | Pin a voice (`af_heart` on Kokoro, `nova` on OpenAI). |
+| `TALKBACK_OPENAI_SPEED` | `1` | Speech speed, `0.25`–`4`. |
 
 ### A note on free-tier ElevenLabs
 
