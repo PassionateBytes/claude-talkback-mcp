@@ -25,7 +25,7 @@ The `INSTRUCTIONS` string in `index.ts` is the product. It is sent to Claude Cod
 
 ### Engines and the platform split
 
-`Engine` is `"sapi" | "elevenlabs" | "voicebox"`. Despite the name, **`sapi` means "the OS's built-in free TTS"** — Windows SAPI via PowerShell, macOS `say`, or Linux `espeak`. It's the universal fallback and the only engine that speaks text directly; ElevenLabs (MP3) and VoiceBox (usually WAV, from a local app's REST API) fetch audio bytes and hand them to a separate player process.
+`Engine` is `"sapi" | "elevenlabs" | "voicebox" | "openai"`. Despite the name, **`sapi` means "the OS's built-in free TTS"** — Windows SAPI via PowerShell, macOS `say`, or Linux `espeak`. It's the universal fallback and the only engine that speaks text directly; ElevenLabs (MP3), VoiceBox (usually WAV, from a local app's REST API) and `openai` (MP3) fetch audio bytes and hand them to a separate player process. `openai` targets any self-hosted server implementing OpenAI's `POST /audio/speech` (e.g. Kokoro-FastAPI or Speaches). `TALKBACK_OPENAI_URL` and `TALKBACK_OPENAI_MODEL` are required: without them it falls back to `sapi` like ElevenLabs does without a key. There is no OpenAI cloud default and no built-in voice list; voices come from the server's `GET /audio/voices` or `TALKBACK_OPENAI_VOICE`.
 
 `PLATFORM` is detected once at load (`wsl` is Linux with "microsoft" in `/proc/version`). WSL is the primary target and reaches Windows audio by shelling out to `powershell.exe` — no audio passthrough needed. That's why the spec builders branch on platform rather than on engine.
 

@@ -2,7 +2,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { speak, stopSpeaking, listVoices, setVoice, resolveVoice, getActiveVoice, getActiveVoiceInfo, getRepoRegistry, getEngine, setEngine, ensureInitialized, checkDependencies, missingDependencyWarning, backendInfo, duckingStatus, voiceboxHealth, } from "./tts.js";
+import { speak, stopSpeaking, listVoices, setVoice, resolveVoice, getActiveVoice, getActiveVoiceInfo, getRepoRegistry, getEngine, setEngine, ensureInitialized, checkDependencies, missingDependencyWarning, backendInfo, duckingStatus, voiceboxHealth, openaiSetupLines, } from "./tts.js";
 const INSTRUCTIONS = `This server gives you a VOICE. The \`speak\` tool reads short text aloud through the user's speakers. Treat it like talking to a peer sitting next to you.
 
 HOW TO USE IT:
@@ -12,7 +12,7 @@ HOW TO USE IT:
 4. Keep turns short so the user can interrupt between them. If the user talks while you're narrating, pass interrupt:true on your next \`speak\` so the current line is cut off and you respond to them.
 5. Tone: warm, direct, first person, contractions. A collaborator, not a narrator. No preamble, no filler.
 
-Voices: each repo auto-picks its own voice on first load and remembers it, so different projects sound like different teammates. If the user asks who's talking, use \`voice_status\` to report the current voice and whether it's male/female. To change it, use \`set_voice\` — it takes a name ("brian"), a gender ("female"/"male", picks one of that gender), or "random", and saves the choice for this repo. \`list_voices\` shows the options; \`list_repo_voices\` shows which voice every repo has been assigned; \`set_engine\` switches between "sapi" (the OS's built-in free voice — SAPI on Windows, say on macOS, espeak on Linux), "elevenlabs" (natural cloud voice, needs the user's API key), and "voicebox" (natural local voice, free and unlimited — needs the open-source VoiceBox app running; its voice profiles are the voices). If the user says they can't hear anything, call \`check_setup\` — it reports whether a required audio tool is missing and exactly how to install it.`;
+Voices: each repo auto-picks its own voice on first load and remembers it, so different projects sound like different teammates. If the user asks who's talking, use \`voice_status\` to report the current voice and whether it's male/female. To change it, use \`set_voice\` — it takes a name ("brian"), a gender ("female"/"male", picks one of that gender), or "random", and saves the choice for this repo. \`list_voices\` shows the options; \`list_repo_voices\` shows which voice every repo has been assigned; \`set_engine\` switches between "sapi" (the OS's built-in free voice — SAPI on Windows, say on macOS, espeak on Linux), "elevenlabs" (natural cloud voice, needs the user's API key), "voicebox" (natural local voice, free and unlimited — needs the open-source VoiceBox app running; its voice profiles are the voices), and "openai" (natural voice from a self-hosted server with an OpenAI-compatible speech API, e.g. a local Kokoro). If the user says they can't hear anything, call \`check_setup\` — it reports whether a required audio tool is missing and exactly how to install it.`;
 const server = new McpServer({ name: "claude-talkback", version: "0.4.0" }, { instructions: INSTRUCTIONS });
 server.registerTool("speak", {
     title: "Speak aloud (conversational)",
@@ -120,7 +120,7 @@ server.registerTool("list_repo_voices", {
 });
 server.registerTool("check_setup", {
     title: "Check audio setup / dependencies",
-    description: "Report the platform, active engine, Node version, and whether the required audio backend (and ElevenLabs key) are installed — with install instructions for anything missing. Use this if the user says they can't hear anything.",
+    description: "Report the platform, active engine, Node version, and whether the required audio backend (and the active engine's key, app or server settings) are in place, with install instructions for anything missing. Use this if the user says they can't hear anything.",
     inputSchema: {},
 }, async () => {
     const s = checkDependencies();
@@ -139,15 +139,16 @@ server.registerTool("check_setup", {
         const health = await voiceboxHealth();
         lines.push(`VoiceBox app:  ${health.ok ? "reachable ✅" : "MISSING ❌"} — ${health.detail}`);
     }
+    lines.push(...openaiSetupLines());
     if (!s.found && s.install)
         lines.push("", `To fix: ${s.install}`);
     return { content: [{ type: "text", text: lines.join("\n") }] };
 });
 server.registerTool("set_engine", {
     title: "Switch speech engine",
-    description: "Switch the speech engine. 'sapi' = your OS's built-in, free, offline voice (Windows SAPI, macOS 'say', or Linux espeak). 'elevenlabs' = natural cloud voice (needs the user's ELEVENLABS_API_KEY in the server env). 'voicebox' = natural LOCAL voice, free and unlimited (needs the open-source VoiceBox app running — its voice profiles are the voices).",
+    description: "Switch the speech engine. 'sapi' = your OS's built-in, free, offline voice (Windows SAPI, macOS 'say', or Linux espeak). 'elevenlabs' = natural cloud voice (needs the user's ELEVENLABS_API_KEY in the server env). 'voicebox' = natural LOCAL voice, free and unlimited (needs the open-source VoiceBox app running — its voice profiles are the voices). 'openai' = a self-hosted server with an OpenAI-compatible speech API, e.g. a local Kokoro-FastAPI (needs TALKBACK_OPENAI_URL and TALKBACK_OPENAI_MODEL in the server env).",
     inputSchema: {
-        engine: z.enum(["sapi", "elevenlabs", "voicebox"]).describe("Which engine to use."),
+        engine: z.enum(["sapi", "elevenlabs", "voicebox", "openai"]).describe("Which engine to use."),
     },
 }, async ({ engine }) => {
     setEngine(engine);

@@ -1,7 +1,7 @@
 {
   "name": "claude-talkback-mcp",
   "version": "0.4.0",
-  "description": "MCP server that gives Claude Code a conversational voice — speaks short, peer-style summaries aloud, ducking your music so it's audible. Three engines (Windows SAPI, ElevenLabs, VoiceBox local AI), works from WSL and native Windows.",
+  "description": "MCP server that gives Claude Code a conversational voice — speaks short, peer-style summaries aloud, ducking your music so it's audible. Four engines (Windows SAPI, ElevenLabs, VoiceBox local AI, self-hosted OpenAI-compatible servers), works from WSL and native Windows.",
   "license": "MIT",
   "author": "Cory Loriot",
   "homepage": "https://github.com/jarvann/claude-talkback-mcp#readme",
@@ -20,6 +20,7 @@
     "tts",
     "elevenlabs",
     "voicebox",
+    "kokoro",
     "sapi",
     "voice",
     "wsl"
