@@ -3,6 +3,12 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+// A plugin setting without a value can reach us as its literal placeholder, which
+// would pass for a real key or URL. Treat those as unset, before anything reads them.
+for (const [name, value] of Object.entries(process.env)) {
+    if (value?.includes("${user_config."))
+        delete process.env[name];
+}
 function detectPlatform() {
     if (process.platform === "win32")
         return "windows";

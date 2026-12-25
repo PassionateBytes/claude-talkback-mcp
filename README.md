@@ -109,6 +109,10 @@ talking-instructions file, and each engine's voice, model, URL and keys. Change 
 with `/plugin configure talkback@claude-talkback`. Keys are stored as secrets, not in your
 settings file. Restart Claude Code after changing settings.
 
+Enter your ElevenLabs key in the dialog even if `ELEVENLABS_API_KEY` is already set in your
+shell: the plugin passes its own value to the server, and a blank field replaces the shell's.
+The same goes for every other setting in the dialog.
+
 For a natural voice that stays on your machine, set up a [local speech
 server](#natural-local-voices-kokoro-piper) first and enter its URL and model in the dialog.
 

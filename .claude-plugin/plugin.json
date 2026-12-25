@@ -92,7 +92,7 @@
     "elevenlabs_api_key": {
       "type": "string",
       "title": "ElevenLabs Engine: API key",
-      "description": "Leave empty unless you use the elevenlabs engine.",
+      "description": "Needed for the elevenlabs engine, even if ELEVENLABS_API_KEY is set in your shell: this field replaces it.",
       "sensitive": true,
       "default": ""
     },
