@@ -256,7 +256,7 @@ routes pass on to the server.
 |-----|---------|---------|
 | `TALKBACK_ENGINE` | `elevenlabs` if a key is set, else `sapi` | Which engine to start on. |
 | `TALKBACK_STARTUP` | `auto` | Voice at session start: `on`, `off`, or `auto` = on, unless neither the active engine nor the built-in voice can play on this machine. With `auto`, one shared configuration stays quiet on machines without the tools. |
-| `TALKBACK_INSTRUCTIONS_FILE` | — | Markdown file that replaces the built-in guidance on when and how to talk (see [below](#how-the-conversational-behavior-works)). |
+| `TALKBACK_INSTRUCTIONS_FILE` | — | Markdown file that replaces the built-in guidance on when and how to talk; keep it under 3,400 characters (see [below](#how-the-conversational-behavior-works)). |
 | `TALKBACK_MAX_CHARS` | `600` | Hard cap on spoken length — safety net so nothing long is read aloud. |
 | `TALKBACK_NO_AUDIO_LOCK` | (off) | Set to `1` to disable cross-agent coordination and let windows play audio at the same time. |
 | `TALKBACK_STATE_DIR` | `~/.claude-talkback` | Where per-repo voice choices, the audio lock, and ducking journals are stored. |
@@ -388,6 +388,11 @@ its text replaces them entirely. The server still adds the tool reference and th
 only write how and when to talk. The easiest start is a copy of the default to edit: named modes, a
 different tone, a fixed language. Point the setting at your copy, not at the installed plugin's
 file, which is replaced on every update.
+
+**Keep the file under 3,400 characters.** Claude Code cuts the combined instructions at 4,096, and
+the end of your file is what gets lost; the server logs a warning when that happens. Claude Code
+versions before 2.1.296 cut at 2,048, which leaves about 1,400 for your file. Put the most
+important rules first.
 
 Raise `TALKBACK_MAX_CHARS` if your style asks for longer spoken passages.
 

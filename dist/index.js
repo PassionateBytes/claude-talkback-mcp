@@ -41,7 +41,14 @@ await initTalkState();
 const startupLine = isTalkEnabled()
     ? "Voice is ON at the start of this session."
     : `Voice is OFF at the start of this session (${talkReasonText()}). Don't call \`speak\` until it is turned on.`;
-const INSTRUCTIONS = `${loadStyle()}\n\n${TOOL_REFERENCE}\n\n${startupLine}`;
+// Claude Code cuts server instructions at this length. The style goes last
+// because it is the only part that may be cut: a custom file can be any length.
+const INSTRUCTIONS_LIMIT = 4096;
+const INSTRUCTIONS = `${startupLine}\n\n${TOOL_REFERENCE}\n\n${loadStyle()}`;
+if (INSTRUCTIONS.length > INSTRUCTIONS_LIMIT) {
+    process.stderr.write(`[talkback] ⚠️ the instructions are ${INSTRUCTIONS.length} characters and Claude Code cuts them at ` +
+        `${INSTRUCTIONS_LIMIT}: shorten the talking style by ${INSTRUCTIONS.length - INSTRUCTIONS_LIMIT} characters\n`);
+}
 const server = new McpServer({ name: "claude-talkback", version: "0.4.0" }, { instructions: INSTRUCTIONS });
 server.registerTool("speak", {
     title: "Speak aloud (conversational)",

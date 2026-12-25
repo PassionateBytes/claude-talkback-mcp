@@ -64,7 +64,7 @@
     "instructions_file": {
       "type": "string",
       "title": "Talking instructions file (optional)",
-      "description": "Path to a markdown file that replaces the built-in guidance on when and how to talk. Leave empty for the built-in guidance.",
+      "description": "Path to a markdown file that replaces the built-in guidance on when and how to talk. Keep it under 3,400 characters: Claude Code cuts off the rest. Leave empty for the built-in guidance.",
       "default": ""
     },
     "max_chars": {
