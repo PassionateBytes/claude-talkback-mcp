@@ -132,6 +132,8 @@ let voiceboxProfileId: string | null = VOICEBOX_ENV_PROFILE;
 let openaiVoice: string | null = OPENAI_ENV_VOICE;
 let openaiVoiceError: unknown = null; // why the last voice lookup failed
 let openaiFailure: string | null = null; // why the session dropped to SAPI, for check_setup
+let openaiLastError: string | null = null; // why the latest line fell back, for check_setup
+let openaiTimeouts = 0; // speech requests in a row that got no complete answer
 
 // ---- per-repo voice persistence ---------------------------------------------
 // Each repo (keyed by the directory Claude Code launched us in) remembers the
@@ -676,19 +678,24 @@ type OpenAIErrorCode =
   | "unreachable"
   | "unauthorized"
   | "timeout"
+  | "hung"
   | "http_error";
+
+// These messages reach the log and check_setup, and a server may echo the key.
+const withoutOpenAIKey = (text: string): string =>
+  OPENAI_KEY ? text.replaceAll(OPENAI_KEY, "[key]") : text;
 
 class OpenAIError extends Error {
   code: OpenAIErrorCode;
   constructor(message: string, code: OpenAIErrorCode) {
-    super(message);
+    super(withoutOpenAIKey(message));
     this.code = code;
   }
 }
 
-// Missing settings, no known voice, an unreachable server, or a rejected key
-// would fail every line the same way, so those drop to SAPI for the session.
-// Anything else, including a timeout, only falls back for the one line.
+// Missing settings, no known voice, an unreachable or hung server, or a rejected
+// key would fail every line the same way, so those drop to SAPI for the session.
+// Anything else, including a single timeout, only falls back for the one line.
 function isFatalOpenAIError(err: unknown): boolean {
   return err instanceof OpenAIError && err.code !== "timeout" && err.code !== "http_error";
 }
@@ -698,16 +705,37 @@ function openaiFallbackNotice(err: unknown): string {
   if (code === "not_configured") return "The speech server isn't fully configured, so I'm using the local voice.";
   if (code === "no_voice") return "The speech server doesn't list its voices and none is set, so I'm using the local voice.";
   if (code === "unreachable") return "I can't reach the speech server, so I'm switching to the local voice.";
+  if (code === "hung") return "The speech server isn't responding, so I'm switching to the local voice.";
   if (code === "unauthorized") return "The speech server rejected the API key, so I'm switching to the local voice.";
   return "The speech server hit a snag, switching to the local voice.";
 }
 
-const openaiAuth = (): Record<string, string> =>
-  OPENAI_KEY ? { authorization: `Bearer ${OPENAI_KEY}` } : {};
+function openaiAuth(): Record<string, string> {
+  if (!OPENAI_KEY) return {};
+  if (/[^\t\x20-\x7e\x80-\xff]/.test(OPENAI_KEY)) {
+    throw new OpenAIError(
+      "TALKBACK_OPENAI_API_KEY contains a line break or another character that can't be sent",
+      "not_configured",
+    );
+  }
+  return { authorization: `Bearer ${OPENAI_KEY}` };
+}
+
+const isOpenAIKeyRejected = (status: number): boolean => status === 401 || status === 403;
+
+/** A connection that was dropped midway says nothing about the next line; a refused one does. */
+function openaiNetworkError(err: unknown): OpenAIError {
+  const { message, cause } = err as Error & { cause?: { code?: string } };
+  const dropped = ["ECONNRESET", "EPIPE", "UND_ERR_SOCKET"].includes(cause?.code ?? "");
+  return dropped
+    ? new OpenAIError(`${OPENAI_URL} dropped the connection`, "http_error")
+    : new OpenAIError(`can't reach ${OPENAI_URL}: ${message}`, "unreachable");
+}
 
 /**
  * Load this repo's voice: the current or saved one, else a fresh pick from the
- * server's list. A failure is kept for the next line to report, see fetchOpenAI().
+ * server's list. A failure is kept: a line waiting on this lookup reports it, see
+ * fetchOpenAI(), and a later line looks again first, see pump().
  */
 async function loadOpenAIVoice(): Promise<void> {
   const current = openaiVoice;
@@ -731,7 +759,13 @@ async function loadOpenAIVoice(): Promise<void> {
     return;
   }
   const pick = pickFreshVoice(preferEnglish(voices), "openai");
-  if (!pick) return; // the server has no voice list
+  if (!pick) {
+    openaiVoiceError = new OpenAIError(
+      "the server lists no voices; set TALKBACK_OPENAI_VOICE",
+      "no_voice",
+    );
+    return;
+  }
   openaiVoice = pick.name;
   saveRepoVoice("openai", pick.name);
   process.stderr.write(
@@ -750,13 +784,7 @@ async function fetchOpenAI(
   const missing = missingOpenAISettings();
   if (missing.length) throw new OpenAIError(`${missing.join(" and ")} not set`, "not_configured");
   const voice = lineVoice || openaiVoice;
-  if (!voice) {
-    const err =
-      openaiVoiceError ??
-      new OpenAIError("the server lists no voices; set TALKBACK_OPENAI_VOICE", "no_voice");
-    if (!isFatalOpenAIError(err)) initPromise = null; // look again before the next line
-    throw err;
-  }
+  if (!voice) throw openaiVoiceError ?? new OpenAIError("no voice picked", "no_voice");
   const limit = new AbortController();
   let timedOut = false;
   const onAbort = () => limit.abort();
@@ -767,12 +795,22 @@ async function fetchOpenAI(
     limit.abort();
   }, OPENAI_TIMEOUT_MS);
   try {
-    return await requestOpenAISpeech(text, voice, limit.signal);
+    const audio = await requestOpenAISpeech(text, voice, limit.signal);
+    openaiTimeouts = 0;
+    return audio;
   } catch (err) {
-    if (timedOut && !signal.aborted) {
-      throw new OpenAIError(`timed out after ${Math.round(OPENAI_TIMEOUT_MS / 1000)}s`, "timeout");
+    if (signal.aborted) throw err; // interrupted, which says nothing about the server
+    if (!timedOut) {
+      openaiTimeouts = 0;
+      throw err;
     }
-    throw err;
+    // One slow line can happen. After two in a row, every queued line would wait
+    // out the full limit too.
+    openaiTimeouts++;
+    const after = `timed out after ${Math.round(OPENAI_TIMEOUT_MS / 1000)}s`;
+    throw openaiTimeouts < 2
+      ? new OpenAIError(after, "timeout")
+      : new OpenAIError(`${after}, ${openaiTimeouts} times in a row`, "hung");
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", onAbort);
@@ -795,17 +833,20 @@ async function requestOpenAISpeech(text: string, voice: string, signal: AbortSig
       signal,
     });
   } catch (err) {
-    if ((err as Error)?.name === "AbortError") throw err;
-    throw new OpenAIError(`can't reach ${OPENAI_URL}: ${(err as Error).message}`, "unreachable");
+    if (err instanceof OpenAIError || (err as Error)?.name === "AbortError") throw err;
+    throw openaiNetworkError(err);
   }
   if (!res.ok) {
-    const body = await res.text().catch(() => "");
+    // Remove the key before cutting, or a cut through it would leave a part behind.
+    const body = withoutOpenAIKey(await res.text().catch(() => ""));
     throw new OpenAIError(
       `HTTP ${res.status} ${body.slice(0, 160)}`,
-      res.status === 401 ? "unauthorized" : "http_error",
+      isOpenAIKeyRejected(res.status) ? "unauthorized" : "http_error",
     );
   }
-  return Buffer.from(await res.arrayBuffer());
+  const audio = Buffer.from(await res.arrayBuffer());
+  if (!audio.length) throw new OpenAIError("the server sent no audio", "http_error");
+  return audio;
 }
 
 // ---- cross-process audio lock ----------------------------------------------
@@ -917,6 +958,8 @@ async function pump(): Promise<void> {
   if (playing) return;
   playing = true;
   while (queue.length > 0) {
+    // A voice lookup that failed earlier, e.g. at startup, may work by now.
+    if (engine === "openai" && !openaiVoice && openaiVoiceError) initPromise = null;
     // Per line, not once per drain: set_engine can switch engines while an earlier
     // line is still playing, and the new engine needs its voice before it speaks.
     // Repeat if the engine was switched during the wait, or the line would go to the
@@ -940,6 +983,7 @@ async function pump(): Promise<void> {
             audio = await fetchEleven(item.text, item.voice || elevenVoiceId, abort.signal);
           } else if (remote === "openai") {
             audio = await fetchOpenAI(item.text, item.voice, abort.signal);
+            openaiLastError = null;
           } else {
             const clip = await fetchVoicebox(
               item.text,
@@ -961,6 +1005,7 @@ async function pump(): Promise<void> {
             `[talkback] ${remote} failed (${(err as Error).message})` +
               (fatal ? " — auto-switching to SAPI for the session\n" : "; SAPI for this line\n"),
           );
+          if (remote === "openai") openaiLastError = (err as Error).message;
           if (fatal) {
             engine = "sapi"; // stay on SAPI; stop retrying the dead backend
             if (remote === "openai") openaiFailure = (err as Error).message;
@@ -1036,7 +1081,9 @@ export function getEngine(): Engine {
 export function setEngine(e: string): boolean {
   if (e !== "sapi" && e !== "elevenlabs" && e !== "voicebox" && e !== "openai") return false;
   engine = e;
-  if (e === "openai") openaiFailure = null; // a fresh attempt
+  openaiFailure = null; // a deliberate choice, and a fresh attempt if it's openai
+  openaiLastError = null;
+  openaiTimeouts = 0;
   initPromise = null; // re-run voice pick/restore for the new engine on next speak
   return true;
 }
@@ -1197,7 +1244,9 @@ async function listOpenAIVoices(): Promise<Voice[]> {
       headers: openaiAuth(),
       signal: AbortSignal.timeout(OPENAI_LIST_TIMEOUT_MS),
     });
-    if (res.status === 401) throw new OpenAIError("voice list: HTTP 401", "unauthorized");
+    if (isOpenAIKeyRejected(res.status)) {
+      throw new OpenAIError(`voice list: HTTP ${res.status}`, "unauthorized");
+    }
     if (res.status === 429 || res.status >= 500) {
       throw new OpenAIError(`voice list: HTTP ${res.status}`, "http_error");
     }
@@ -1206,7 +1255,7 @@ async function listOpenAIVoices(): Promise<Voice[]> {
   } catch (err) {
     if (err instanceof OpenAIError) throw err;
     if ((err as Error)?.name === "TimeoutError") throw new OpenAIError("voice list timed out", "timeout");
-    throw new OpenAIError(`can't reach ${OPENAI_URL}: ${(err as Error).message}`, "unreachable");
+    throw openaiNetworkError(err);
   }
   let entries: unknown;
   try {
@@ -1431,6 +1480,9 @@ export function openaiSetupLines(): string[] {
     `Speech key:    ${OPENAI_KEY ? "set" : "none (only needed if the server asks for one)"}`,
   ];
   if (openaiFailure) lines.push(`Using the built-in voice because: ${openaiFailure}`);
+  else if (openaiLastError) {
+    lines.push(`The last line used the built-in voice because: ${openaiLastError}`);
+  }
   return lines;
 }
 

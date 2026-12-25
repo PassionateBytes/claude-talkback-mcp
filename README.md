@@ -279,7 +279,7 @@ Each Piper model is a single voice, so with Piper you pick the voice through
 | `TALKBACK_OPENAI_MODEL` | **required** | Model name on that server: `kokoro` for Kokoro-FastAPI, a full model id on Speaches. |
 | `TALKBACK_OPENAI_API_KEY` | — | Key sent as a bearer token. Leave unset for servers that need none. |
 | `TALKBACK_OPENAI_VOICE` | auto-picked per repo | Pin a voice (`af_heart` on Kokoro). Required if the server doesn't list its voices at `GET /audio/voices`. |
-| `TALKBACK_OPENAI_TIMEOUT_MS` | `180000` | Time limit per line, `5000`–`290000`. A line that takes longer is spoken by the built-in voice instead. |
+| `TALKBACK_OPENAI_TIMEOUT_MS` | `180000` | Time limit per line, `5000`–`290000`. A line that takes longer is spoken by the built-in voice instead; after two in a row, the session switches to it. |
 | `TALKBACK_OPENAI_SPEED` | `1` | Speech speed, `0.25`–`4`. |
 
 ### A note on free-tier ElevenLabs
