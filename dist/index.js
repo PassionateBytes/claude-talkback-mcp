@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { speak, stopSpeaking, listVoices, setVoice, resolveVoice, getActiveVoice, getActiveVoiceInfo, getRepoRegistry, getEngine, setEngine, ensureInitialized, checkDependencies, missingDependencyWarning, backendInfo, duckingStatus, initTalkState, isTalkEnabled, setTalk, talkStatus, talkReasonText, engineAvailability, } from "./tts.js";
+import { speak, stopSpeaking, listVoices, setVoice, resolveVoice, getActiveVoice, getActiveVoiceInfo, getRepoRegistry, getEngine, setEngine, ensureInitialized, checkDependencies, missingDependencyWarning, backendInfo, duckingStatus, initTalkState, isTalkEnabled, setTalk, talkStatus, talkReasonText, engineAvailability, recheckAutoTalk, } from "./tts.js";
 // How and when to talk: instructions/default.md, shipped next to dist/.
 // TALKBACK_INSTRUCTIONS_FILE replaces it with the user's own text; the tool
 // reference below is always sent.
@@ -40,7 +40,7 @@ function loadStyle() {
 await initTalkState();
 const startupLine = isTalkEnabled()
     ? "Voice is ON at the start of this session."
-    : `Voice is OFF at the start of this session (${talkReasonText()}). Don't call \`speak\` until the user turns it on.`;
+    : `Voice is OFF at the start of this session (${talkReasonText()}). Don't call \`speak\` until it is turned on.`;
 const INSTRUCTIONS = `${loadStyle()}\n\n${TOOL_REFERENCE}\n\n${startupLine}`;
 const server = new McpServer({ name: "claude-talkback", version: "0.4.0" }, { instructions: INSTRUCTIONS });
 server.registerTool("speak", {
@@ -207,7 +207,10 @@ server.registerTool("set_engine", {
     },
 }, async ({ engine }) => {
     setEngine(engine);
-    return { content: [{ type: "text", text: `🔀 Engine set to "${engine}". ${backendInfo()}` }] };
+    const wasOn = isTalkEnabled();
+    await recheckAutoTalk();
+    const talk = isTalkEnabled() === wasOn ? "" : ` Voice is now ${talkStatus()}.`;
+    return { content: [{ type: "text", text: `🔀 Engine set to "${engine}". ${backendInfo()}${talk}` }] };
 });
 const transport = new StdioServerTransport();
 await server.connect(transport);

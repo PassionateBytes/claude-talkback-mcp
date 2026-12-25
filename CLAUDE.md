@@ -25,7 +25,7 @@ The repo is also a Claude Code plugin and its own marketplace: `.claude-plugin/p
 
 The instructions in `index.ts` are the product. They are sent to Claude Code on connect and are what actually produce the conversational, milestone-narrating behavior — the tools are just plumbing. They are assembled from three parts: the talking style (`instructions/default.md`, read at startup relative to `dist/`, shipped in the npm package via `files`; replaced wholesale by `TALKBACK_INSTRUCTIONS_FILE`), `TOOL_REFERENCE` in `index.ts` (always sent), and a line stating whether voice starts on or off. Editing `instructions/default.md` changes how every user's Claude talks; keep it in sync with the README's "How the conversational behavior works" section and with the mode names in `skills/talk/SKILL.md`.
 
-Talk on/off (`set_talk`, `TALKBACK_STARTUP`) lives in `tts.ts`. `auto` decides once at startup via `engineAvailability()`: audio tool present, plus a key (ElevenLabs, OpenAI cloud) or a reachable server (custom OpenAI-compatible URL). While off, the `speak` handler returns without queueing.
+Talk on/off (`set_talk`, `TALKBACK_STARTUP`) lives in `tts.ts`. `auto` starts muted only when neither the active engine (`engineAvailability()`: audio tool present, plus a key or a reachable server) nor the built-in voice can play: a fallback voice is preferred over silence. It decides again on `set_engine`, until the user makes a choice with `set_talk`. While off, the `speak` handler returns without queueing.
 
 ### Engines and the platform split
 

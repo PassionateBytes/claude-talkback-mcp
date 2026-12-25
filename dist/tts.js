@@ -1025,6 +1025,7 @@ const STARTUP = (() => {
 const PROBE_TIMEOUT_MS = 2000;
 let talkEnabled = true;
 let talkReason = "";
+let talkFromAuto = false; // the current state was decided by "auto", not by the user
 /**
  * Whether the active engine can speak here: its audio tool is installed and,
  * for cloud or server engines, a key is configured or the server answers.
@@ -1060,9 +1061,19 @@ export async function initTalkState() {
         talkReason = `TALKBACK_STARTUP=${STARTUP}`;
         return;
     }
+    talkFromAuto = true;
+    await recheckAutoTalk();
+}
+/** Decide on/off again, e.g. after an engine switch. A choice made by the user stays. */
+export async function recheckAutoTalk() {
+    if (!talkFromAuto)
+        return;
     const a = await engineAvailability();
-    talkEnabled = a.ok;
-    talkReason = `auto: ${a.reason}`;
+    if (!talkFromAuto)
+        return; // set_talk ran while we waited
+    const builtIn = checkDependencies("sapi").found;
+    talkEnabled = a.ok || builtIn;
+    talkReason = `auto: ${a.reason}${!a.ok && builtIn ? ", but the built-in voice is available" : ""}`;
 }
 export function isTalkEnabled() {
     return talkEnabled;
@@ -1076,6 +1087,7 @@ export function talkReasonText() {
 /** Turn voice on or off. Turning it off also cuts any line in progress. */
 export function setTalk(enabled) {
     talkEnabled = enabled;
+    talkFromAuto = false;
     talkReason = "set in this session";
     if (!enabled)
         stopSpeaking();

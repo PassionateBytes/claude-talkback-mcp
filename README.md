@@ -13,8 +13,8 @@ Dual output: the screen has the transcript, the voice has the gist.
 - **Talks as much as the moment needs** — three levels Claude picks per turn: `terse` (a line
   when something needs you), `narrate` (milestones while it works), `discuss` (spoken reasoning
   while planning). Fix one when you like, or replace the default with your own instructions.
-- **Quiet where it can't play** — by default the voice starts only if the engine can actually
-  produce sound on this machine, so one shared setup stays silent on machines without the tools.
+- **Quiet where it can't play** — on a machine where neither your engine nor the built-in voice
+  can produce sound, the voice starts off, so one shared setup doesn't nag there.
 - **Three engines, toggle live:**
   - `sapi` — your OS's built-in voice, free and offline with zero setup: Windows SAPI, macOS
     `say`, or Linux `espeak`. (macOS `say` sounds surprisingly good — no API key needed.)
@@ -258,7 +258,7 @@ routes pass on to the server.
 | Var | Default | Meaning |
 |-----|---------|---------|
 | `TALKBACK_ENGINE` | `elevenlabs` if a key is set, else `sapi` | Which engine to start on. |
-| `TALKBACK_STARTUP` | `auto` | Voice at session start: `on`, `off`, or `auto` = on only if the active engine can play on this machine (audio tool installed, plus key set or server reachable). With `auto`, one shared configuration stays quiet on machines without the tools. |
+| `TALKBACK_STARTUP` | `auto` | Voice at session start: `on`, `off`, or `auto` = on, unless neither the active engine nor the built-in voice can play on this machine. With `auto`, one shared configuration stays quiet on machines without the tools. |
 | `TALKBACK_INSTRUCTIONS_FILE` | — | Markdown file that replaces the built-in guidance on when and how to talk (see [below](#how-the-conversational-behavior-works)). |
 | `TALKBACK_MAX_CHARS` | `600` | Hard cap on spoken length — safety net so nothing long is read aloud. |
 | `TALKBACK_NO_AUDIO_LOCK` | (off) | Set to `1` to disable cross-agent coordination and let windows play audio at the same time. |

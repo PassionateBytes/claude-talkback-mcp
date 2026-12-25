@@ -1103,9 +1103,9 @@ export function missingDependencyWarning(forEngine: Engine = engine): string | n
 
 // ---- talk on/off ------------------------------------------------------------
 // Voice can be switched off for a session without unloading the server.
-// TALKBACK_STARTUP picks the initial state: "on", "off", or "auto" (on only when
-// the active engine can actually produce sound on this machine), so one shared
-// configuration stays quiet on machines that lack the tools or the server.
+// TALKBACK_STARTUP picks the initial state: "on", "off", or "auto" (off only when
+// neither the active engine nor the built-in voice can play on this machine), so
+// one shared configuration stays quiet on machines without any audio tools.
 
 export type Startup = "auto" | "on" | "off";
 
@@ -1118,6 +1118,7 @@ const PROBE_TIMEOUT_MS = 2000;
 
 let talkEnabled = true;
 let talkReason = "";
+let talkFromAuto = false; // the current state was decided by "auto", not by the user
 
 /**
  * Whether the active engine can speak here: its audio tool is installed and,
@@ -1151,9 +1152,18 @@ export async function initTalkState(): Promise<void> {
     talkReason = `TALKBACK_STARTUP=${STARTUP}`;
     return;
   }
+  talkFromAuto = true;
+  await recheckAutoTalk();
+}
+
+/** Decide on/off again, e.g. after an engine switch. A choice made by the user stays. */
+export async function recheckAutoTalk(): Promise<void> {
+  if (!talkFromAuto) return;
   const a = await engineAvailability();
-  talkEnabled = a.ok;
-  talkReason = `auto: ${a.reason}`;
+  if (!talkFromAuto) return; // set_talk ran while we waited
+  const builtIn = checkDependencies("sapi").found;
+  talkEnabled = a.ok || builtIn;
+  talkReason = `auto: ${a.reason}${!a.ok && builtIn ? ", but the built-in voice is available" : ""}`;
 }
 
 export function isTalkEnabled(): boolean {
@@ -1171,6 +1181,7 @@ export function talkReasonText(): string {
 /** Turn voice on or off. Turning it off also cuts any line in progress. */
 export function setTalk(enabled: boolean): void {
   talkEnabled = enabled;
+  talkFromAuto = false;
   talkReason = "set in this session";
   if (!enabled) stopSpeaking();
 }

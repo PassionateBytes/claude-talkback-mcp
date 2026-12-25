@@ -27,6 +27,7 @@ import {
   talkStatus,
   talkReasonText,
   engineAvailability,
+  recheckAutoTalk,
 } from "./tts.js";
 
 // How and when to talk: instructions/default.md, shipped next to dist/.
@@ -67,7 +68,7 @@ await initTalkState();
 
 const startupLine = isTalkEnabled()
   ? "Voice is ON at the start of this session."
-  : `Voice is OFF at the start of this session (${talkReasonText()}). Don't call \`speak\` until the user turns it on.`;
+  : `Voice is OFF at the start of this session (${talkReasonText()}). Don't call \`speak\` until it is turned on.`;
 
 const INSTRUCTIONS = `${loadStyle()}\n\n${TOOL_REFERENCE}\n\n${startupLine}`;
 
@@ -290,7 +291,10 @@ server.registerTool(
   },
   async ({ engine }) => {
     setEngine(engine);
-    return { content: [{ type: "text", text: `🔀 Engine set to "${engine}". ${backendInfo()}` }] };
+    const wasOn = isTalkEnabled();
+    await recheckAutoTalk();
+    const talk = isTalkEnabled() === wasOn ? "" : ` Voice is now ${talkStatus()}.`;
+    return { content: [{ type: "text", text: `🔀 Engine set to "${engine}". ${backendInfo()}${talk}` }] };
   },
 );
 

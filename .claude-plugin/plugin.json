@@ -53,7 +53,7 @@
     "startup": {
       "type": "string",
       "title": "Voice at session start",
-      "description": "auto = on when the engine can actually play on this machine (audio tool installed, key set or server reachable), else off; on; off.",
+      "description": "auto = on, unless neither the engine nor the built-in voice can play on this machine; on; off.",
       "options": [
         "auto",
         "on",
