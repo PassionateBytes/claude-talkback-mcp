@@ -80,6 +80,7 @@ system audio tools — and Windows/WSL already ship them:
 
 If speech doesn't play, ask Claude to run **`check_setup`** — the server reports the exact tool
 that's missing and how to install it, and every `speak` result warns you when a backend is absent.
+If only `ffplay` is missing, you hear one notice and then the built-in voice for the session.
 
 > **Platform support:** built and tested for **WSL + Windows**. The macOS/Linux paths are
 > best-effort and less battle-tested; `check_setup` will tell you what's needed there.

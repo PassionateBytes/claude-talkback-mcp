@@ -15,6 +15,7 @@ import {
   setEngine,
   ensureInitialized,
   checkDependencies,
+  playerFallback,
   missingDependencyWarning,
   backendInfo,
   duckingStatus,
@@ -204,6 +205,8 @@ server.registerTool(
       lines.push(`VoiceBox app:  ${health.ok ? "reachable ✅" : "MISSING ❌"} — ${health.detail}`);
     }
     if (!s.found && s.install) lines.push("", `To fix: ${s.install}`);
+    const fallback = playerFallback();
+    if (fallback) lines.push("", `⚠️ ${fallback}`);
     return { content: [{ type: "text", text: lines.join("\n") }] };
   },
 );

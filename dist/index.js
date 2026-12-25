@@ -2,7 +2,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { speak, stopSpeaking, listVoices, setVoice, resolveVoice, getActiveVoice, getActiveVoiceInfo, getRepoRegistry, getEngine, setEngine, ensureInitialized, checkDependencies, missingDependencyWarning, backendInfo, duckingStatus, voiceboxHealth, } from "./tts.js";
+import { speak, stopSpeaking, listVoices, setVoice, resolveVoice, getActiveVoice, getActiveVoiceInfo, getRepoRegistry, getEngine, setEngine, ensureInitialized, checkDependencies, playerFallback, missingDependencyWarning, backendInfo, duckingStatus, voiceboxHealth, } from "./tts.js";
 const INSTRUCTIONS = `This server gives you a VOICE. The \`speak\` tool reads short text aloud through the user's speakers. Treat it like talking to a peer sitting next to you.
 
 HOW TO USE IT:
@@ -141,6 +141,9 @@ server.registerTool("check_setup", {
     }
     if (!s.found && s.install)
         lines.push("", `To fix: ${s.install}`);
+    const fallback = playerFallback();
+    if (fallback)
+        lines.push("", `⚠️ ${fallback}`);
     return { content: [{ type: "text", text: lines.join("\n") }] };
 });
 server.registerTool("set_engine", {

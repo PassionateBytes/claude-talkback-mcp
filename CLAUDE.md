@@ -63,4 +63,4 @@ All config is read from env vars once at module load through the `envInt`/`envFl
 
 Ducking failures are always swallowed rather than propagated — it is a nicety, and it must never prevent the voice from speaking.
 
-`checkDependencies()` probes for the *system* audio tool the active engine needs (results cached per engine) and reports the exact install command — it's the answer to "I can't hear anything", surfaced via the `check_setup` tool and as a warning appended to every `speak` result.
+`checkDependencies()` probes for the *system* audio tool the active engine needs (results cached per engine) and reports the exact install command — it's the answer to "I can't hear anything", surfaced via the `check_setup` tool and as a warning appended to every `speak` result. If the engine's audio player is missing but the built-in voice can play, `pump()` says so once and moves the session to `sapi` (`switchIfPlayerMissing()`); `check_setup` keeps showing the reason.
