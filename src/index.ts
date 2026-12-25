@@ -16,6 +16,7 @@ import {
   ensureInitialized,
   checkDependencies,
   playerFallback,
+  newPlayerFallback,
   missingDependencyWarning,
   backendInfo,
   duckingStatus,
@@ -62,7 +63,7 @@ server.registerTool(
     const resolved = voice ? ((await resolveVoice(voice)) ?? undefined) : undefined;
     const r = speak(text, { interrupt: interrupt ?? false, voice: resolved });
     const base = r.skipped ? "(nothing to speak)" : `🔊 ${r.spoken}`;
-    const warn = missingDependencyWarning();
+    const warn = missingDependencyWarning() ?? newPlayerFallback();
     return {
       content: [
         { type: "text", text: warn ? `${base}\n\n⚠️ ${warn} (run check_setup for details)` : base },

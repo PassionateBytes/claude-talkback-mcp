@@ -669,7 +669,16 @@ async function playLocked(spec, input, abort) {
 // Why the session moved to the built-in voice for lack of an audio player, for
 // check_setup: by then the active engine is "sapi" and looks fine.
 let playerFallbackReason = null;
+let playerFallbackReported = false;
+let playerNotice = null; // spoken before the next line, until heard once
 export function playerFallback() {
+    return playerFallbackReason;
+}
+/** The same reason, but only once per switch, for the speak result. */
+export function newPlayerFallback() {
+    if (playerFallbackReported)
+        return null;
+    playerFallbackReported = playerFallbackReason !== null;
     return playerFallbackReason;
 }
 /** Without a player for the engine's audio, move the session to the built-in voice if that can play. */
@@ -682,14 +691,13 @@ function switchIfPlayerMissing() {
     playerFallbackReason =
         `${engine} needs "${player.backend}", which isn't installed, so the built-in voice is used.` +
             (player.install ? ` To fix: ${player.install}, then switch back with set_engine.` : "");
+    playerFallbackReported = false;
     process.stderr.write(`[talkback] ${playerFallbackReason}\n`);
     engine = "sapi";
     initPromise = null; // pick/restore the built-in voice
     for (const item of queue)
         item.voice = undefined; // ids of the other engine
-    queue.unshift({
-        text: `Heads up, the audio player ${player.backend} isn't installed, so I'm using the built-in voice.`,
-    });
+    playerNotice = `Heads up, the audio player ${player.backend} isn't installed, so I'm using the built-in voice.`;
 }
 async function pump() {
     if (playing)
@@ -706,9 +714,10 @@ async function pump() {
             ready = ensureInitialized();
             await ready;
         } while (ready !== initPromise);
-        const item = queue.shift();
-        if (!item)
-            break; // the queue was cleared (barge-in) while we waited
+        if (queue.length === 0)
+            break; // cleared (barge-in) while we waited
+        const notice = playerNotice;
+        const item = notice ? { text: notice } : queue.shift();
         const abort = new AbortController();
         currentAbort = abort;
         try {
@@ -757,6 +766,8 @@ async function pump() {
             }
         }
         finally {
+            if (notice && !abort.signal.aborted)
+                playerNotice = null; // else it was cut off: say it again
             currentChild = null;
             currentAbort = null;
         }
@@ -801,6 +812,7 @@ export function setEngine(e) {
         return false;
     engine = e;
     playerFallbackReason = null;
+    playerNotice = null;
     depCache.delete(e); // its player may have been installed since the last check
     initPromise = null; // re-run voice pick/restore for the new engine on next speak
     return true;
