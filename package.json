@@ -1,7 +1,7 @@
 {
   "name": "claude-talkback-mcp",
   "version": "0.4.0",
-  "description": "Gives Claude Code a conversational voice, as a Claude Code plugin or a plain MCP server: short spoken updates at the right level of detail while the full transcript stays on screen. Free OS voice, ElevenLabs, or any OpenAI-compatible speech API (OpenAI, local Kokoro or Piper); switch it on and off in chat.",
+  "description": "Gives Claude Code a conversational voice, as a Claude Code plugin or a plain MCP server: short spoken updates while the full transcript stays on screen. Free OS voice, ElevenLabs, or any OpenAI-compatible speech API (OpenAI, local Kokoro or Piper); switch it on and off in chat.",
   "license": "MIT",
   "author": "Cory Loriot",
   "homepage": "https://github.com/jarvann/claude-talkback-mcp#readme",
