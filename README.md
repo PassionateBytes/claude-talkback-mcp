@@ -7,7 +7,7 @@ Gives Claude Code a **voice**. It speaks short, conversational, peer-style summa
 it's doing out your speakers — while the full detail still scrolls in the terminal as usual.
 Dual output: the screen has the transcript, the voice has the gist.
 
-- **Installs as a Claude Code plugin** — settings in the `/plugin` dialog, keys stored as
+- **Runs as a Claude Code plugin** — settings in the `/plugin` dialog, keys stored as
   secrets, and `/talkback:talk on|off` to switch the voice in chat. The plain MCP-server
   install still works.
 - **Your own talking style** — replace the built-in guidance on when and how to talk with your
@@ -91,23 +91,13 @@ that's missing and how to install it, and every `speak` result warns you when a 
 > **Platform support:** built and tested for **WSL + Windows**. The macOS/Linux paths are
 > best-effort and less battle-tested; `check_setup` will tell you what's needed there.
 
-## Install as a Claude Code plugin
+## Use as a Claude Code plugin
 
-One install, settings in a dialog, keys stored as secrets, and a chat command to switch the
-voice. The repo is also its own plugin marketplace:
+Settings in a dialog, keys stored as secrets, and a chat command to switch the voice.
 
-```
-/plugin marketplace add jarvann/claude-talkback-mcp
-/plugin install talkback@claude-talkback
-```
-
-(On Claude Code 2.1.275 or later, `/plugin install talkback --marketplace jarvann/claude-talkback-mcp`
-does both in one step.)
-
-The install dialog asks for the settings: engine, voice at session start, an optional
-talking-instructions file, and each engine's voice, model, URL and keys. Change them later
-with `/plugin configure talkback@claude-talkback`. Keys are stored as secrets, not in your
-settings file. Restart Claude Code after changing settings.
+The `/plugin` dialog holds the settings: engine, voice at session start, an optional
+talking-instructions file, and each engine's voice, model, URL and keys. Keys are stored as
+secrets, not in your settings file. Restart Claude Code after changing settings.
 
 Enter your ElevenLabs key in the dialog even if `ELEVENLABS_API_KEY` is already set in your
 shell: the plugin passes its own value to the server, and a blank field replaces the shell's.
