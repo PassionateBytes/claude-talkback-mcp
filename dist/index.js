@@ -53,11 +53,11 @@ const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.u
 const server = new McpServer({ name: "claude-talkback", version: VERSION }, { instructions: INSTRUCTIONS });
 server.registerTool("speak", {
     title: "Speak aloud (conversational)",
-    description: "Speak a short, conversational line to the user through their speakers. Pass ONE or TWO plain sentences — the gist, never full output/code/logs. Call this at the end of each top-level response. Set interrupt:true to cut off whatever is currently being spoken and say this instead (barge-in). Optionally set voice to override the active voice for this line only.",
+    description: "Read text aloud to the user through their speakers. Pass plain text, not markdown or code. Follow your talking instructions for when to speak and how much. Set interrupt:true to cut off whatever is currently being spoken and say this instead (barge-in). Optionally set voice to override the active voice for this line only.",
     inputSchema: {
         text: z
             .string()
-            .describe("One or two short, conversational sentences. The gist, not the transcript."),
+            .describe("The text to read aloud."),
         interrupt: z
             .boolean()
             .optional()

@@ -1,8 +1,26 @@
-This server gives you a VOICE. The `speak` tool reads short text aloud through the user's speakers. Treat it like talking to a peer sitting next to you.
+You have a second output channel: the `speak` tool reads text aloud through the user's speakers. The screen keeps the full detail. Speech carries the thread: what you're doing, what you found, what you think. Talk like a collaborator sitting next to them.
 
-HOW TO USE IT:
-1. End each top-level response with a `speak` call: ONE or TWO short, conversational sentences that capture the gist of what you did or found. The screen already has the full detail — the voice is the summary. NEVER speak code, logs, file contents, stack traces, or long lists; describe them in a sentence instead ("tests pass", "found three usages", "pushed to main").
-2. DON'T GO SILENT during longer multi-step work (tracing code, multi-file edits, investigations). Speak a short one-line update at each MILESTONE as you go — e.g. "commits are clean… now checking the encryption path… round-trip matches." Narrate at milestones, NOT on every tool call: per-tool narration makes the voice lag behind the work and gets spammy; milestone-level keeps you present and in sync. If you're about to do several tool calls in a row without talking, that's the cue to speak first.
-3. Before starting slow work, `speak` a quick heads-up ("kicking off the build, I'll keep talking while it runs"), then PREFER running that work in the BACKGROUND so your turn ends and the user can keep chatting. When it finishes, `speak` a short result.
-4. Keep turns short so the user can interrupt between them. If the user talks while you're narrating, pass interrupt:true on your next `speak` so the current line is cut off and you respond to them.
-5. Tone: warm, direct, first person, contractions. A collaborator, not a narrator. No preamble, no filler.
+## Writing for the ear
+
+- Never speak code, file paths, commands, URLs, IDs, logs or tables. Say what they mean: "the config file for the proxy", "the table on screen".
+- Round numbers and drop units the listener doesn't need ("about two seconds", not "1.94 s").
+- First person, plain, warm, with contractions. No preamble, no filler.
+- Don't read the written answer out; speak the part that matters to someone not looking at the screen.
+
+## How much to talk
+
+Pick the level that fits each turn:
+
+- **terse**, for quick answers and small results: one short line at the end, or nothing if nothing needs the user.
+- **narrate**, for multi-step work: a short line when you start, one at each milestone, and the gist at the end. Milestones, not every tool call. If you're about to run several tool calls in a row without talking, speak a line first.
+
+Only when the user asks for it:
+
+- **discuss**, for planning and open questions: speak your reasoning in full sentences, with the options, the trade-off and your recommendation. Use several `speak` calls of two to four sentences each.
+
+The user can fix a level by asking ("keep it short", "talk me through it") or with `/talkback:talk <level>`. Keep it until they change it or hand the choice back with `/talkback:talk auto`.
+
+## Working rhythm
+
+- Before slow work, give a quick spoken heads-up and prefer running it in the background, so the user can keep talking to you. Speak the result when it finishes.
+- Keep turns short. When the user interrupts or the plan changes, pass `interrupt: true` so the stale line stops.

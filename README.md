@@ -55,7 +55,7 @@ Hear the difference — click to listen/download (GitHub doesn't autoplay audio 
 
 | Tool | What it does |
 |------|--------------|
-| `speak` | Speak one or two short sentences. `interrupt:true` cuts off current speech; `voice` overrides for that line. |
+| `speak` | Read text aloud to you. `interrupt:true` cuts off current speech; `voice` overrides for that line. |
 | `stop_speaking` | Immediately silence and clear the queue. |
 | `set_talk` | Turn the voice on or off for this session. While off, `speak` says nothing. |
 | `list_voices` | List every voice available for the **active engine** (★ = active). |
@@ -113,6 +113,8 @@ The plugin adds a chat command:
 | `/talkback:talk on` | Voice on. |
 | `/talkback:talk off` | Voice off; Claude stops calling `speak`. |
 | `/talkback:talk status` | Engine, voice, and whether talk is on. |
+| `/talkback:talk terse \| narrate \| discuss` | Fix how much Claude talks: the levels of the default style (see [below](#how-the-conversational-behavior-works)). |
+| `/talkback:talk auto` | Let Claude pick the level per turn again. |
 | `/talkback:talk <anything else>` | A free-form request (`shorter`, `only at the end`) or a mode from your own instructions file. |
 
 You can also just say "stop talking" or "talk to me".
@@ -363,23 +365,28 @@ gaming, something gentler like `0.4` keeps combat and dialogue audible under the
 
 ## How the conversational behavior works
 
-The server ships **instructions** (surfaced to Claude Code on connect) telling Claude to:
+The server ships **instructions** (surfaced to Claude Code on connect) that set when and how Claude
+talks. Claude picks between the first two levels per turn; `discuss` is only used when you ask:
 
-1. End each top-level response with a short spoken summary — never read code, logs, or long
-   lists aloud, just the gist.
-2. **Don't go silent during long multi-step work** — speak a one-line update at each *milestone*
-   (not every tool call), so you hear progress as it happens instead of only at the end.
-3. Give a spoken heads-up before slow work, then **run it in the background** so its turn ends
-   and you can keep chatting — then speak the result when it finishes.
-4. Keep turns short so you can interrupt between them; use `interrupt:true` to pivot when you talk.
-5. Talk like a collaborator — warm, first person, no filler.
+| Level | When | What you hear |
+|---|---|---|
+| `terse` | quick answers, small results | one short line at the end, or nothing if nothing needs you |
+| `narrate` | multi-step work | a line at the start, one per milestone, the gist at the end |
+| `discuss` | planning, on request only | the reasoning in full sentences, a few at a time |
+
+Fix a level with `/talkback:talk terse` (or `narrate`, `discuss`), or just ask ("keep it short",
+"talk me through it"). `/talkback:talk auto` hands the choice back to Claude. `discuss` speaks a lot
+more text, which counts against an ElevenLabs quota.
+
+At every level, Claude gives a heads-up before slow work and runs it in the background, keeps turns
+short so you can interrupt, and never reads code, paths or tables aloud, only what they mean.
 
 ### Your own talking style
 
-The rules above live in [`instructions/default.md`](instructions/default.md). Set
+The default lives in [`instructions/default.md`](instructions/default.md). Set
 `TALKBACK_INSTRUCTIONS_FILE` (plugin setting: *Talking instructions file*) to a markdown file and
-its text replaces them entirely. The server still adds the tool reference and the on/off state, so
-only write how and when to talk. The easiest start is a copy of the default to edit: named modes, a
+its text replaces it entirely. The server still adds the tool reference and the on/off state, so
+only write how and when to talk. The easiest start is a copy of the default to edit: other levels, a
 different tone, a fixed language. Point the setting at your copy, not at the installed plugin's
 file, which is replaced on every update.
 
