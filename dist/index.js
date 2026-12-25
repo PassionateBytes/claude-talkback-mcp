@@ -49,7 +49,8 @@ if (INSTRUCTIONS.length > INSTRUCTIONS_LIMIT) {
     process.stderr.write(`[talkback] ⚠️ the instructions are ${INSTRUCTIONS.length} characters and Claude Code cuts them at ` +
         `${INSTRUCTIONS_LIMIT}: shorten the talking style by ${INSTRUCTIONS.length - INSTRUCTIONS_LIMIT} characters\n`);
 }
-const server = new McpServer({ name: "claude-talkback", version: "0.4.0" }, { instructions: INSTRUCTIONS });
+const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+const server = new McpServer({ name: "claude-talkback", version: VERSION }, { instructions: INSTRUCTIONS });
 server.registerTool("speak", {
     title: "Speak aloud (conversational)",
     description: "Speak a short, conversational line to the user through their speakers. Pass ONE or TWO plain sentences — the gist, never full output/code/logs. Call this at the end of each top-level response. Set interrupt:true to cut off whatever is currently being spoken and say this instead (barge-in). Optionally set voice to override the active voice for this line only.",

@@ -81,8 +81,12 @@ if (INSTRUCTIONS.length > INSTRUCTIONS_LIMIT) {
   );
 }
 
+const VERSION = (
+  JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }
+).version;
+
 const server = new McpServer(
-  { name: "claude-talkback", version: "0.4.0" },
+  { name: "claude-talkback", version: VERSION },
   { instructions: INSTRUCTIONS },
 );
 

@@ -36,10 +36,11 @@
     "instructions"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "npm run check-version && tsc",
     "start": "node dist/index.js",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
+    "check-version": "node scripts/check-version.mjs",
     "prepublishOnly": "npm run build"
   },
   "engines": {
