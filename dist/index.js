@@ -12,9 +12,9 @@ import { speak, stopSpeaking, listVoices, setVoice, resolveVoice, getActiveVoice
 const DEFAULT_STYLE_FILE = fileURLToPath(new URL("../instructions/default.md", import.meta.url));
 // Last resort if the packaged default is missing, so the voice still works.
 const FALLBACK_STYLE = "The `speak` tool reads text aloud to the user. Speak a short line at milestones of longer work and the gist at the end of each turn. Never speak code, paths, logs or tables; say what they mean.";
-const TOOL_REFERENCE = `On/off: the user can switch your voice on or off at any time, in their own words or with the /talkback:talk command when talkback is installed as a plugin; call \`set_talk\` to do it. While voice is off, don't call \`speak\` at all.
+const TOOL_REFERENCE = `On/off: when the user asks to switch your voice on or off, in their own words or with /talkback:talk, call \`set_talk\`. While voice is off, don't call \`speak\`.
 
-Voices: each repo auto-picks its own voice on first load and remembers it, so different projects sound like different teammates. If the user asks who's talking, use \`voice_status\` to report the current voice and whether it's male/female. To change it, use \`set_voice\` — it takes a name ("brian"), a gender ("female"/"male", picks one of that gender), or "random", and saves the choice for this repo. \`list_voices\` shows the options; \`list_repo_voices\` shows which voice every repo has been assigned; \`set_engine\` switches between "sapi" (the OS's built-in free voice — SAPI on Windows, say on macOS, espeak on Linux), "elevenlabs" (natural, needs the user's API key), and "openai" (OpenAI's speech API or any compatible server, e.g. a local Kokoro). If the user says they can't hear anything, call \`check_setup\` — it reports whether a required audio tool is missing and exactly how to install it.`;
+Voices: each repo auto-picks its own voice and remembers it, so different projects sound like different teammates. The other tools show or change the voice and engine. If the user can't hear anything, call \`check_setup\`.`;
 function readStyle(path) {
     try {
         const text = readFileSync(path, "utf8").trim();
