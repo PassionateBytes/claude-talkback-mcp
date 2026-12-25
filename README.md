@@ -7,10 +7,13 @@ Gives Claude Code a **voice**. It speaks short, conversational, peer-style summa
 it's doing out your speakers — while the full detail still scrolls in the terminal as usual.
 Dual output: the screen has the transcript, the voice has the gist.
 
-- **Two engines, toggle live:**
+- **Three engines, switch live:**
   - `sapi` — your OS's built-in voice, free and offline with zero setup: Windows SAPI, macOS
     `say`, or Linux `espeak`. (macOS `say` sounds surprisingly good — no API key needed.)
   - `elevenlabs` — natural cloud voice. Bring your own API key.
+  - `voicebox` — natural **local** voice, free and unlimited: plugs into the open-source
+    [VoiceBox](https://github.com/jamiepine/voicebox) app (Qwen3-TTS, Kokoro, Chatterbox, voice
+    cloning) running on your machine. No API key, no quota — just have the app open.
 - **A free built-in voice on every OS** — no API key required anywhere:
   - **Windows / WSL** — Windows SAPI. From WSL it reaches the Windows audio stack via
     `powershell.exe` (SAPI speaks directly; ElevenLabs MP3 plays through Windows MediaPlayer),
@@ -21,8 +24,8 @@ Dual output: the screen has the transcript, the voice has the gist.
 - **Pick any voice** — `list_voices` / `set_voice`, an env default, or a per-line override.
 - **Non-blocking & interruptible** — speaking never stalls Claude; a new line can cut off the
   current one (barge-in) so it pivots to you mid-sentence.
-- **Graceful fallback** — if an ElevenLabs call fails (quota, tier-locked voice, network), it
-  automatically falls back to SAPI so you're never left in silence.
+- **Graceful fallback** — if an ElevenLabs call fails (quota, tier-locked voice, network) or the
+  VoiceBox app isn't running, it automatically falls back to SAPI so you're never left in silence.
 - **Agents take turns** — multiple Claude Code windows each run their own talkback process, so
   they coordinate through a shared lockfile and never talk over each other: one voice plays at a
   time, machine-wide. Combined with per-repo voices, you always know which agent is speaking.
@@ -49,7 +52,7 @@ Hear the difference — click to listen/download (GitHub doesn't autoplay audio 
 | `stop_speaking` | Immediately silence and clear the queue. |
 | `list_voices` | List every voice available for the **active engine** (★ = active). |
 | `set_voice` | Set + remember the voice for this repo. Takes a name/id, a partial (`"jessica"`), a **gender** (`"female"`/`"male"` → random of that gender), or `"random"`. |
-| `set_engine` | Toggle between `sapi` and `elevenlabs` at runtime. |
+| `set_engine` | Switch between `sapi`, `elevenlabs`, and `voicebox` at runtime. |
 | `voice_status` | Report the active engine + current voice, including whether it's male or female. |
 | `list_repo_voices` | Show the central registry — which voice each repo/project has been assigned. |
 | `check_setup` | Report platform, engine, whether the required audio tool + key are installed (with fixes), and whether media ducking is active. |
@@ -68,7 +71,12 @@ system audio tools — and Windows/WSL already ship them:
   Ducking is unavailable (no per-app audio API).
 - **Linux** (experimental): `sudo apt install espeak` for the free local voice, and
   `sudo apt install ffmpeg` for ElevenLabs playback. Ducking is unavailable.
-- **ElevenLabs engine** (optional): an API key in `ELEVENLABS_API_KEY` + network access.
+- **ElevenLabs engine** (optional): an API key in `ELEVENLABS_API_KEY` + network access, and
+  `TALKBACK_ENGINE=elevenlabs` to select it — the key alone won't switch engines.
+- **VoiceBox engine** (optional): the free [VoiceBox](https://github.com/jamiepine/voicebox)
+  desktop app installed and running (it hosts a local API on port `17493`), with at least one
+  voice profile created in the app. On macOS/Linux, MP3/WAV playback uses the same `ffplay` as
+  ElevenLabs; on Windows/WSL nothing extra is needed.
 
 If speech doesn't play, ask Claude to run **`check_setup`** — the server reports the exact tool
 that's missing and how to install it, and every `speak` result warns you when a backend is absent.
@@ -121,6 +129,57 @@ claude mcp add talkback --scope user \
   -- claude-talkback-mcp
 ```
 
+**With VoiceBox (natural voice, free & local):**
+
+```bash
+claude mcp add talkback --scope user \
+  --env TALKBACK_ENGINE="voicebox" \
+  -- claude-talkback-mcp
+```
+
+Install [VoiceBox](https://voicebox.sh), create a voice profile in the app, and keep the app
+running — talkback auto-picks a profile per repo just like the other engines. Confirm a test
+generation works **inside the VoiceBox app** before wiring it up here.
+
+**Which model — this matters more than anything else here.** VoiceBox can generate with several
+models, and they are not close on speed. Measured on an RTX 3090, generating the same three lines:
+
+| Model | Short line | Long line | vs. realtime |
+|-------|-----------|-----------|--------------|
+| **LuxTTS** | **0.8s** | **0.8s** | ~10× faster |
+| Qwen3-TTS 0.6B | 10.0s | 43.4s | ~3.5× slower |
+| Qwen3-TTS 1.7B | 12.6s | 40.8s | ~5× slower |
+
+Qwen is the app's default and is *slower than the speech it produces*, so during a long task the
+voice falls further behind with every line. LuxTTS returns in under a second no matter the length,
+and still clones a voice profile. **Talkback therefore requests LuxTTS by default** — set
+`TALKBACK_VOICEBOX_ENGINE` to override, or to `""` to use whatever the profile specifies.
+
+> **Known VoiceBox issues:** the **TADA (HumeAI)** engine fails for everyone with
+> *"HumeAI/tada-codec does not appear to have a file named pytorch_model.bin…"*
+> ([voicebox#734](https://github.com/jamiepine/voicebox/issues/734)), and **Chatterbox Turbo**
+> fails with *"Unexpected result type: &lt;class 'float'&gt;"* — both reproduce inside the VoiceBox
+> app itself, so they aren't talkback bugs. LuxTTS and Qwen3-TTS both work.
+
+**WSL users — read this.** VoiceBox runs on the Windows side and binds its API to
+`127.0.0.1:17493`, which WSL's default **NAT** networking cannot reach — talkback will fall back
+to the local voice and `check_setup` will report the app unreachable. Two fixes:
+
+- **Mirrored networking (recommended, Windows 11 22H2+):** add `networkingMode=mirrored` under
+  the `[wsl2]` section of `C:\Users\<you>\.wslconfig`, then run `wsl --shutdown` from Windows and
+  reopen your terminals (this restarts every WSL session). After that, `localhost:17493` works
+  from WSL with no extra talkback config.
+- **Port proxy (no WSL restart):** in an **admin** PowerShell, forward the WSL gateway address to
+  loopback and allow it through the firewall, then point talkback at the gateway IP (find it with
+  `ip route show default` in WSL):
+
+  ```powershell
+  netsh interface portproxy add v4tov4 listenaddress=<gateway-ip> listenport=17493 connectaddress=127.0.0.1 connectport=17493
+  netsh advfirewall firewall add rule name="VoiceBox WSL" dir=in action=allow protocol=TCP localport=17493
+  ```
+
+  and register with `--env TALKBACK_VOICEBOX_URL="http://<gateway-ip>:17493"`.
+
 > **Not installed globally?** Replace `claude-talkback-mcp` with either
 > `npx -y github:jarvann/claude-talkback-mcp` (no install), or — from a source checkout —
 > `node /path/to/claude-talkback-mcp/dist/index.js`.
@@ -134,7 +193,7 @@ claude mcp add talkback --scope user \
 
 | Var | Default | Meaning |
 |-----|---------|---------|
-| `TALKBACK_ENGINE` | `elevenlabs` if a key is set, else `sapi` | Which engine to start on. |
+| `TALKBACK_ENGINE` | `sapi` | Which engine to start on: `sapi`, `elevenlabs`, or `voicebox`. The built-in voice is always the default — the other two are opt-in, and setting an API key alone does **not** switch engines. |
 | `TALKBACK_MAX_CHARS` | `600` | Hard cap on spoken length — safety net so nothing long is read aloud. |
 | `TALKBACK_NO_AUDIO_LOCK` | (off) | Set to `1` to disable cross-agent coordination and let windows play audio at the same time. |
 | `TALKBACK_STATE_DIR` | `~/.claude-talkback` | Where per-repo voice choices, the audio lock, and ducking journals are stored. |
@@ -159,6 +218,16 @@ claude mcp add talkback --scope user \
 | `ELEVENLABS_SPEED` | `0.9` | Pacing, `0.7`–`1.2`. `<1` = slower/less rushed. |
 | `ELEVENLABS_STABILITY` | `0.5` | `0`–`1`. Higher = more consistent delivery. |
 | `ELEVENLABS_SIMILARITY` | `0.75` | `0`–`1`. Similarity boost. |
+
+**VoiceBox**
+
+| Var | Default | Meaning |
+|-----|---------|---------|
+| `TALKBACK_VOICEBOX_URL` | `http://127.0.0.1:17493` | Where the VoiceBox app's local API lives. Point it at the Windows host IP when talkback runs in WSL without mirrored networking. |
+| `TALKBACK_VOICEBOX_PROFILE` | auto-picked per repo | Pin a specific voice-profile id. An explicit pin always wins and is never overwritten. |
+| `TALKBACK_VOICEBOX_ENGINE` | `luxtts` | Which model generates the audio. LuxTTS is ~50× faster than the app's Qwen default and still clones. Set to `""` to use the profile's own setting. |
+| `TALKBACK_VOICEBOX_TIMEOUT_MS` | `180000` | Longest to wait for one line, `5000`–`900000`. The first line after the app starts also loads the model, which can be slow. |
+| `TALKBACK_VOICEBOX_POLL_MS` | `400` | How often to check whether the clip is ready, `100`–`5000`. |
 
 ### A note on free-tier ElevenLabs
 
