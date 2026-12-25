@@ -28,6 +28,7 @@ import {
   talkReasonText,
   engineAvailability,
   recheckAutoTalk,
+  MAX_CHARS,
 } from "./tts.js";
 
 // How and when to talk: instructions/default.md, shipped next to dist/.
@@ -95,11 +96,11 @@ server.registerTool(
   {
     title: "Speak aloud (conversational)",
     description:
-      "Read text aloud to the user through their speakers. Pass plain text, not markdown or code. Follow your talking instructions for when to speak and how much. Set interrupt:true to cut off whatever is currently being spoken and say this instead (barge-in). Optionally set voice to override the active voice for this line only.",
+      "Read text aloud to the user through their speakers. Pass plain text, not markdown or code. Follow your talking instructions for when to speak and how much. If you have no talking instructions, speak a one-sentence summary at the end of your response. Set interrupt:true to cut off whatever is currently being spoken and say this instead (barge-in). Optionally set voice to override the active voice for this line only.",
     inputSchema: {
       text: z
         .string()
-        .describe("The text to read aloud."),
+        .describe(`The text to read aloud, at most ${MAX_CHARS} characters. Anything beyond that is cut off.`),
       interrupt: z
         .boolean()
         .optional()

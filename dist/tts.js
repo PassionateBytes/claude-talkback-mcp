@@ -40,7 +40,7 @@ const envFloat = (name, def, lo, hi) => {
     return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : def;
 };
 const RATE = envInt("TALKBACK_RATE", 1, -10, 10);
-const MAX_CHARS = envInt("TALKBACK_MAX_CHARS", 600, 80, 4000);
+export const MAX_CHARS = envInt("TALKBACK_MAX_CHARS", 600, 80, 4000);
 // ElevenLabs config (key is Bring-Your-Own via env).
 const ELEVEN_MODEL = process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5"; // fastest (~75ms), half-price
 const ELEVEN_FORMAT = process.env.ELEVENLABS_FORMAT || "mp3_44100_128";

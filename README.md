@@ -370,13 +370,13 @@ talks. Claude picks between the first two levels per turn; `discuss` is only use
 
 | Level | When | What you hear |
 |---|---|---|
-| `terse` | quick answers, small results | one short line at the end, or nothing if nothing needs you |
+| `terse` | quick answers, small results | one short line at the end |
 | `narrate` | multi-step work | a line at the start, one per milestone, the gist at the end |
 | `discuss` | planning, on request only | the reasoning in full sentences, a few at a time |
 
 Fix a level with `/talkback:talk terse` (or `narrate`, `discuss`), or just ask ("keep it short",
-"talk me through it"). `/talkback:talk auto` hands the choice back to Claude. `discuss` speaks a lot
-more text, which counts against an ElevenLabs quota.
+"talk me through it", "only speak when you need me"). `/talkback:talk auto` hands the choice back to
+Claude. `discuss` speaks a lot more text, which counts against an ElevenLabs quota.
 
 At every level, Claude gives a heads-up before slow work and runs it in the background, keeps turns
 short so you can interrupt, and never reads code, paths or tables aloud, only what they mean.

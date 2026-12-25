@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { speak, stopSpeaking, listVoices, setVoice, resolveVoice, getActiveVoice, getActiveVoiceInfo, getRepoRegistry, getEngine, setEngine, ensureInitialized, checkDependencies, missingDependencyWarning, backendInfo, duckingStatus, initTalkState, isTalkEnabled, setTalk, talkStatus, talkReasonText, engineAvailability, recheckAutoTalk, } from "./tts.js";
+import { speak, stopSpeaking, listVoices, setVoice, resolveVoice, getActiveVoice, getActiveVoiceInfo, getRepoRegistry, getEngine, setEngine, ensureInitialized, checkDependencies, missingDependencyWarning, backendInfo, duckingStatus, initTalkState, isTalkEnabled, setTalk, talkStatus, talkReasonText, engineAvailability, recheckAutoTalk, MAX_CHARS, } from "./tts.js";
 // How and when to talk: instructions/default.md, shipped next to dist/.
 // TALKBACK_INSTRUCTIONS_FILE replaces it with the user's own text; the tool
 // reference below is always sent.
@@ -53,11 +53,11 @@ const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.u
 const server = new McpServer({ name: "claude-talkback", version: VERSION }, { instructions: INSTRUCTIONS });
 server.registerTool("speak", {
     title: "Speak aloud (conversational)",
-    description: "Read text aloud to the user through their speakers. Pass plain text, not markdown or code. Follow your talking instructions for when to speak and how much. Set interrupt:true to cut off whatever is currently being spoken and say this instead (barge-in). Optionally set voice to override the active voice for this line only.",
+    description: "Read text aloud to the user through their speakers. Pass plain text, not markdown or code. Follow your talking instructions for when to speak and how much. If you have no talking instructions, speak a one-sentence summary at the end of your response. Set interrupt:true to cut off whatever is currently being spoken and say this instead (barge-in). Optionally set voice to override the active voice for this line only.",
     inputSchema: {
         text: z
             .string()
-            .describe("The text to read aloud."),
+            .describe(`The text to read aloud, at most ${MAX_CHARS} characters. Anything beyond that is cut off.`),
         interrupt: z
             .boolean()
             .optional()

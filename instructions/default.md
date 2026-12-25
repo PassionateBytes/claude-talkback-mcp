@@ -11,12 +11,12 @@ You have a second output channel: the `speak` tool reads text aloud through the 
 
 Pick the level that fits each turn:
 
-- **terse**, for quick answers and small results: one short line at the end, or nothing if nothing needs the user.
+- **terse**, for quick answers and small results: one short line at the end.
 - **narrate**, for multi-step work: a short line when you start, one at each milestone, and the gist at the end. Milestones, not every tool call. If you're about to run several tool calls in a row without talking, speak a line first.
 
 Only when the user asks for it:
 
-- **discuss**, for planning and open questions: speak your reasoning in full sentences, with the options, the trade-off and your recommendation. Use several `speak` calls of two to four sentences each.
+- **discuss**, for planning and open questions: speak your reasoning in full sentences, with the options, the trade-off and your recommendation. Use several `speak` calls of two to four sentences each, and keep each one within the tool's character limit.
 
 The user can fix a level by asking ("keep it short", "talk me through it") or with `/talkback:talk <level>`. Keep it until they change it or hand the choice back with `/talkback:talk auto`.
 

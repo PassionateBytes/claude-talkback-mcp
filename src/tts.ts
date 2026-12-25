@@ -63,7 +63,7 @@ const envFloat = (name: string, def: number, lo: number, hi: number) => {
 };
 
 const RATE = envInt("TALKBACK_RATE", 1, -10, 10);
-const MAX_CHARS = envInt("TALKBACK_MAX_CHARS", 600, 80, 4000);
+export const MAX_CHARS = envInt("TALKBACK_MAX_CHARS", 600, 80, 4000);
 
 // ElevenLabs config (key is Bring-Your-Own via env).
 const ELEVEN_MODEL = process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5"; // fastest (~75ms), half-price
